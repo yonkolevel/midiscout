@@ -1,8 +1,11 @@
 import { useEffect, useState } from 'react';
-import logo from './assets/images/logo-universal.png';
 import './App.css';
 import { GetDevices } from '../wailsjs/go/main/App';
 import Container from './components/Container';
+import TopNav from './components/TopNav';
+import SideNav from './components/SideNav';
+import MessagesTable from './components/MessagesTable';
+import Toolbar from './components/Toolbar';
 
 type MIDIDevice = {
   Name: string;
@@ -24,16 +27,21 @@ function App() {
     getDevices();
   }, []);
 
-  console.log(midiDevices);
-  return (
-    <div id='App'>
-      <Container>
-        {midiDevices.map((device, index) => (
-          <h1 className='text-3xl font-bold underline'>{device.Name}</h1>
-        ))}
 
-        <button className='btn btn-primary w-64 rounded-full'>Button</button>
-      </Container>
+  return (
+    <div id='App' className='h-screen overflow-y-hidden'>
+      <Toolbar />
+      <TopNav />
+      <div className='grid grid-cols-4 h-full'>
+        <div className='col-span-1'>
+          <SideNav
+            items={midiDevices.map((d) => ({ id: d.DeviceID, name: d.Name }))}
+          />
+        </div>
+        <div className='col-span-3'>
+          <MessagesTable />
+        </div>
+      </div>
     </div>
   );
 }
