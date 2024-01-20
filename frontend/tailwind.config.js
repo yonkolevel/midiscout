@@ -4,13 +4,25 @@ export default {
   content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}'],
   theme: {
     extend: {
-      sans: ['ui-sans-serif', 'system-ui'],
-      serif: ['ui-serif', 'system-ui'],
-      mono: ['ui-monospace', 'SFMono-Regular'],
+      fontFamily: {
+        sans: ['Open Sans', 'sans-serif'],
+      },
     },
   },
   plugins: [require('daisyui')],
   daisyui: {
-    themes: ['forest'],
+    themes: [
+      {
+        scout: {
+          neutral: '#1A1C20',
+          'base-100': '#1A1C20',
+          primary: '#FF5C24',
+          accent: '#FF245B',
+          success: '#00FF9E',
+          error: '#FF5E57',
+        },
+      },
+      'light'
+    ],
   },
 };

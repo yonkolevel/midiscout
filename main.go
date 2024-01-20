@@ -51,12 +51,13 @@ func main() {
 				TitlebarAppearsTransparent: false,
 				HideTitle:                  false,
 				HideTitleBar:               false,
-				// FullSizeContent:            false,
-				UseToolbar: true,
-				// HideToolbarSeparator:       true,
+				FullSizeContent:            true,
+				UseToolbar:                 true,
+				HideToolbarSeparator:       false,
 				// OnFileOpen:                 app.onFileOpen,
 				// OnUrlOpen:                  app.onUrlOpen,
 			},
+			WindowIsTranslucent: true,
 		},
 	})
 

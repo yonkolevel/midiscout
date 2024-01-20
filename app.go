@@ -7,21 +7,39 @@ import (
 
 // App struct
 type App struct {
-	ctx context.Context
+	ctx   context.Context
+	scout *devices.Scout
 }
 
 // NewApp creates a new App application struct
 func NewApp() *App {
-	return &App{}
+	return &App{
+		scout: devices.NewScout(),
+	}
 }
 
 // startup is called when the app starts. The context is saved
 // so we can call the runtime methods
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
+
+	if a.scout == nil {
+		panic("Scout is nil")
+	}
+
+	err := a.scout.Start(ctx)
+
+	if err != nil {
+		panic(err)
+	}
 }
 
 // Greet returns a greeting for the given name
 func (a *App) GetDevices() []*devices.MIDIDevice {
-	return []*devices.MIDIDevice{{Name: "Test", Manufacturer: "Test", DeviceID: 1}}
+	var connectedDevices []*devices.MIDIDevice
+
+	for _, device := range a.scout.ConnectedDevices {
+		connectedDevices = append(connectedDevices, &devices.MIDIDevice{Name: device})
+	}
+	return connectedDevices
 }

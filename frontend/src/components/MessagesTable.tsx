@@ -1,50 +1,102 @@
 import * as React from 'react';
+import { MIDIMessage } from '../types';
+import ChevronDown from './icons/ChevronDown';
+import Container from './Container';
 
-interface IMessagesTableProps {}
+interface IMessagesTableProps {
+  messages: MIDIMessage[];
+}
 
-const MessagesTable: React.FunctionComponent<IMessagesTableProps> = (props) => {
-     const tableData = [
-       { id: 1, type: 'Type 1', channel: 'Channel A', data: 'Data 1' },
-       { id: 2, type: 'Type 2', channel: 'Channel B', data: 'Data 2' },
-       // Add more data as needed
-     ];
+interface IFiltersProps {}
 
+const Filters: React.FunctionComponent<IFiltersProps> = (props) => {
   return (
-    <div className='overflow-x-auto relative'>
-      <table className='table table-zebra'>
-        <thead>
-          <tr>
-            <th scope='col' className='py-3 px-6'>
-              ID
-            </th>
-            <th scope='col' className='py-3 px-6'>
-              Type
-            </th>
-            <th scope='col' className='py-3 px-6'>
-              Channel
-            </th>
-            <th scope='col' className='py-3 px-6'>
-              Data
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {tableData.map((row) => (
-            <tr
-              key={row.id}
-            //   className='bg-white border-b dark:bg-gray-800 dark:border-gray-700'
-            >
-              <td className='py-4 px-6'>{row.id}</td>
-              <td className='py-4 px-6'>{row.type}</td>
-              <td className='py-4 px-6'>{row.channel}</td>
-              <td className='py-4 px-6'>{row.data}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+    <div className='flex flex-row justify-even w-full'>
+      <div className='dropdown dropdown-bottom'>
+        <div tabIndex={0} role='button' className='btn m-1'>
+          Note
+          <ChevronDown />
+        </div>
+        <ul
+          tabIndex={0}
+          className='dropdown-content z-[1] menu p-2 shadow bg-base-300 rounded-box w-52'
+        >
+          <li>
+            <a>Note</a>
+          </li>
+          <li>
+            <a>Type</a>
+          </li>
+        </ul>
+      </div>
+
+      <div className='dropdown dropdown-bottom'>
+        <div tabIndex={0} role='button' className='btn m-1'>
+          Contains
+          <ChevronDown />
+        </div>
+        <ul
+          tabIndex={0}
+          className='dropdown-content z-[1] menu p-2 shadow bg-base-300 rounded-box w-52'
+        >
+          <li>
+            <a>Contains</a>
+          </li>
+          <li>
+            <a>Not contains</a>
+          </li>
+        </ul>
+      </div>
     </div>
   );
-  
+};
+
+const MessagesTable: React.FunctionComponent<IMessagesTableProps> = ({
+  messages: tableData,
+}) => {
+  return (
+    <Container>
+      <div className='overflow-y-auto relative'>
+        <div className='w-full z-10 fixed bg-base-100 shadow'>
+          <Filters />
+          <div className='divider before:bg-orange-700 after:bg-orange-700'></div>
+        </div>
+        <div className='overflow-scroll'>
+          <table className='table table-zebra mt-24'>
+            <thead>
+              <tr>
+                <th scope='col' className='py-3 px-6'>
+                  ID
+                </th>
+                <th scope='col' className='py-3 px-6'>
+                  Type
+                </th>
+                <th scope='col' className='py-3 px-6'>
+                  Channel
+                </th>
+                <th scope='col' className='py-3 px-6'>
+                  Data
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {tableData.map((row) => (
+                <tr
+                  key={row.ID}
+                  //   className='bg-white border-b dark:bg-gray-800 dark:border-gray-700'
+                >
+                  <td className='py-4 px-6'>{row.ID}</td>
+                  <td className='py-4 px-6'>{row.Type}</td>
+                  <td className='py-4 px-6'>{row.Channel}</td>
+                  <td className='py-4 px-6'>{row.Note}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </Container>
+  );
 };
 
 export default MessagesTable;
