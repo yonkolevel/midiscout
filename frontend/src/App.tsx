@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 import './App.css';
 import Container from './components/Container';
-import TopNav from './components/TopNav';
+import FiltersBar from './components/FiltersBar';
 import SideNav from './components/SideNav';
 import MessagesTable from './components/MessagesTable';
 import Toolbar from './components/Toolbar';
 import { EventsOn } from '../wailsjs/runtime';
 import { MIDIDevice, MIDIMessage } from './types';
+import Modal from './components/Modal';
 
 
 
@@ -48,19 +49,20 @@ function App() {
   }, []);
 
   return (
-    <div id='App' className='h-screen overflow-y-hidden'>
-      <Toolbar />
-      <TopNav />
-      <div className='grid grid-cols-4 h-full gap-10'>
+    <div id='App' className='h-screen'>
+      <div className='grid grid-cols-4 h-screen gap-10'>
         <div className='col-span-1 bg-base-300'>
           <SideNav
             items={midiDevices.map((d) => ({ id: d.DeviceID, name: d.Name }))}
           />
         </div>
-        <div className='col-span-3 overflow-scroll'>
+        <div className='col-span-3 h-screen'>
+          <Toolbar />
+          <FiltersBar />
           <MessagesTable messages={midiMessages} />
         </div>
       </div>
+      <Modal />
     </div>
   );
 }

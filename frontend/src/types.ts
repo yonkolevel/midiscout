@@ -4,7 +4,7 @@ export type MIDIMessage = {
   DeviceName: string;
   Note: number;
   Velocity: number;
-  ID: number
+  ID: number;
 };
 
 export type MIDIDevice = {
@@ -12,3 +12,14 @@ export type MIDIDevice = {
   Manufacturer: string;
   DeviceID: string;
 };
+
+export enum MessageType {
+  NoteOn = 'NoteOn',
+  NoteOff = 'NoteOff',
+  ProgramChange = 'ProgramChange',
+  ControlChange = 'ControlChange',
+  Aftertouch = 'Aftertouch',
+  PitchBend = 'PitchBend',
+  ChannelPressure = 'ChannelPressure',
+  SysEx = 'SysEx',
+}

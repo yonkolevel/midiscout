@@ -56,14 +56,14 @@ const MessagesTable: React.FunctionComponent<IMessagesTableProps> = ({
 }) => {
   return (
     <Container>
-      <div className='overflow-y-auto relative'>
-        <div className='w-full z-10 fixed bg-base-100 shadow'>
+      <div className='relative w-full'>
+        <div className='z-10 bg-base-100'>
           <Filters />
           <div className='divider before:bg-orange-700 after:bg-orange-700'></div>
         </div>
-        <div className='overflow-scroll'>
-          <table className='table table-zebra mt-24'>
-            <thead>
+        <div className='pr-4 flex-none overflow-hidden lg:overflow-auto max-h-96'>
+          <table className='table table-zebra px-8'>
+            <thead >
               <tr>
                 <th scope='col' className='py-3 px-6'>
                   ID
