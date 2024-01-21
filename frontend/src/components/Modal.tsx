@@ -46,7 +46,7 @@ const Modal: React.FunctionComponent<IModalProps> = (props) => {
           ))}
         </div>
         <textarea
-          placeholder='Bio'
+          placeholder='Write your feedback here'
           className='textarea textarea-bordered textarea-lg w-full'
         ></textarea>
 

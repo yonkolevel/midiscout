@@ -1,11 +1,10 @@
 import * as React from 'react';
-import { MessageType } from '../types';
+import { Filter, MessageType } from '../types';
 
 interface Props {
   onFilterChange?: (filter: Filter) => void;
 }
 
-type Filter = MessageType | 'all' | undefined;
 
 type FilterOption = {
   label: string;
@@ -53,7 +52,9 @@ const buttonClassName = (currentFilter: Filter, option: FilterOption) => {
   }`;
 };
 
-const FiltersBar: React.FunctionComponent<Props> = (props) => {
+const FiltersBar: React.FunctionComponent<Props> = ({
+  onFilterChange,
+}) => {
   const [filter, setFilter] = React.useState<Filter>('all');
 
   return (
@@ -65,8 +66,8 @@ const FiltersBar: React.FunctionComponent<Props> = (props) => {
             className={buttonClassName(filter, option)}
             onClick={() => {
               setFilter(option.value);
-              if (props.onFilterChange) {
-                props.onFilterChange(option.value);
+              if (onFilterChange) {
+                onFilterChange(option.value);
               }
             }}
           >

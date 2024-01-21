@@ -12,9 +12,10 @@ type Item = {
 
 interface SideNavProps {
   items: Item[];
+  onSelectedDeviceChange?: (device: string) => void;
 }
 
-const SideNav: React.FunctionComponent<SideNavProps> = ({ items }) => {
+const SideNav: React.FunctionComponent<SideNavProps> = ({ items, onSelectedDeviceChange }) => {
   const [selectedDevice, setSelectedDevice] = React.useState<
     string | undefined
   >();
@@ -35,7 +36,18 @@ const SideNav: React.FunctionComponent<SideNavProps> = ({ items }) => {
             >
               <a
                 onClick={() => {
+                  if(selectedDevice === item.id) { 
+                    setSelectedDevice(undefined);
+                    if (onSelectedDeviceChange) {
+                      onSelectedDeviceChange('');
+                    }
+                    return;
+                  }
+
                   setSelectedDevice(item.id);
+                  if (onSelectedDeviceChange) {
+                    onSelectedDeviceChange(item.id);
+                  }
                 }}
                 className='text-xs'
               >

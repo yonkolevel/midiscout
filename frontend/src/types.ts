@@ -1,11 +1,14 @@
 export type MIDIMessage = {
   Type: string;
   Channel: number;
-  DeviceName: string;
+  DeviceID: string;
   Note: number;
   Velocity: number;
   ID: number;
 };
+
+export type Filter = MessageType | 'all' | undefined;
+
 
 export type MIDIDevice = {
   Name: string;

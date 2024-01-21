@@ -31,12 +31,13 @@ const (
 ) // MIDI message types
 
 type MIDIMessage struct {
-	Type       string
-	Channel    int
-	DeviceName string
-	Note       int
-	Velocity   int
-	ID         int
+	Type     string
+	Channel  int
+	DeviceID string
+	Note     int
+	Velocity int
+	ID       int
+	Data     []byte
 }
 
 // type noteEventFunc func(p *reader.Position, channel, key, vel uint8)
@@ -56,6 +57,7 @@ type Scout struct {
 	NotesState       notesState
 	ConnectedDevices []string
 	ctx              context.Context
+	DataStore        *MidiDataStore
 }
 
 func must(err error) {
@@ -70,7 +72,9 @@ func (s *Scout) closeSession() error {
 
 // NewScout returns a new instance of Scout
 func NewScout() *Scout {
-	return &Scout{}
+	return &Scout{
+		DataStore: NewMidiDataStore(),
+	}
 }
 
 func (s *Scout) Start(ctx context.Context) error {
@@ -95,17 +99,31 @@ func (s *Scout) Start(ctx context.Context) error {
 
 			_, err = midi.ListenTo(in, func(msg midi.Message, timestampms int32) {
 				var bt []byte
-				var ch, key, vel uint8
+				var ch, key, vel, pressure uint8
+				var relative int16
+				var absolute uint16
+
+				messageID = messageID + 1
 
 				switch {
 				case msg.GetSysEx(&bt):
 					fmt.Printf("got sysex: % X\n", bt)
 				case msg.GetNoteStart(&ch, &key, &vel):
-					messageID = messageID + 1
-					runtime.EventsEmit(s.ctx, "midi_message", &MIDIMessage{Type: NoteOn, Channel: int(ch), DeviceName: in.String(), Note: int(key), Velocity: int(vel), ID: messageID})
+					s.DataStore.AddMessage(MIDIMessage{Type: NoteOn, Channel: int(ch), DeviceID: in.String(), Note: int(key), Velocity: int(vel), ID: messageID})
+					runtime.EventsEmit(s.ctx, "midi_message", &MIDIMessage{Type: NoteOn, Channel: int(ch), DeviceID: in.String(), Note: int(key), Velocity: int(vel), ID: messageID})
 				case msg.GetNoteEnd(&ch, &key):
-					messageID = messageID + 1
-					runtime.EventsEmit(s.ctx, "midi_message", &MIDIMessage{Type: NoteOff, Channel: int(ch), DeviceName: in.String(), Note: int(key), Velocity: int(vel), ID: messageID})
+					s.DataStore.AddMessage(MIDIMessage{Type: NoteOff, Channel: int(ch), DeviceID: in.String(), Note: int(key), Velocity: int(vel), ID: messageID})
+					runtime.EventsEmit(s.ctx, "midi_message", &MIDIMessage{Type: NoteOff, Channel: int(ch), DeviceID: in.String(), Note: int(key), Velocity: int(vel), ID: messageID})
+				case msg.GetControlChange(&ch, &key, &vel):
+					s.DataStore.AddMessage(MIDIMessage{Type: ControlChange, Channel: int(ch), DeviceID: in.String(), Note: int(key), Velocity: int(vel), ID: messageID})
+				case msg.GetProgramChange(&ch, &key):
+					s.DataStore.AddMessage(MIDIMessage{Type: ProgramChange, Channel: int(ch), DeviceID: in.String(), Note: int(key), Velocity: int(vel), ID: messageID})
+				case msg.GetAfterTouch(&ch, &pressure):
+					s.DataStore.AddMessage(MIDIMessage{Type: Aftertouch, Channel: int(ch), DeviceID: in.String(), Note: int(key), Velocity: int(vel), ID: messageID})
+				case msg.GetPitchBend(&ch, &relative, &absolute):
+					s.DataStore.AddMessage(MIDIMessage{Type: PitchBend, Channel: int(ch), DeviceID: in.String(), Note: int(key), Velocity: int(vel), ID: messageID})
+				case msg.GetSysEx(&bt):
+					s.DataStore.AddMessage(MIDIMessage{Type: SysEx, Channel: int(ch), DeviceID: in.String(), Note: int(key), Velocity: int(vel), ID: messageID, Data: bt})
 				default:
 					// ignore
 				}
