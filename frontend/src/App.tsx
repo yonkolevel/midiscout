@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import './App.css';
 import FiltersBar from './components/FiltersBar';
 import SideNav from './components/SideNav';
@@ -19,35 +19,33 @@ function App() {
   const [selectedDevice, setSelectedDevice] = useState<string>();
   const [filter, setFilter] = useState<Filter>();
 
-  const updateMIDIDevices = (result: MIDIDevice[]) => setMIDIDevices(result);
+  const updateMIDIDevices = useCallback((devices: MIDIDevice[]) => {
+    const midiDevices = Object.keys(devices).map<MIDIDevice>((name) => ({
+      Name: name,
+      Manufacturer: 'Unknown',
+      DeviceID: name,
+    }));
+
+    setMIDIDevices(midiDevices);
+  }, []);
+
+  const updateMessage = useCallback((message: MIDIMessage) => {
+    setMidiMessages((messages) => [...messages, message]);
+  }, []);
 
   useEffect(() => {
-    const cancelConnectedDevices = EventsOn(
+    EventsOn(
       'connected_devices',
-      (devices: MIDIDevice[]) => {
-        const midiDevices = Object.keys(devices).map<MIDIDevice>((name) => ({
-          Name: name,
-          Manufacturer: 'Unknown',
-          DeviceID: name,
-        }));
-
-        updateMIDIDevices(midiDevices);
-      }
+      updateMIDIDevices
     );
 
-    const cancelMidiMessages = EventsOn(
-      'midi_message',
-      (message: MIDIMessage) => {
-        console.log("new messages")
-        setMidiMessages((messages) => [...messages, message]);
-      }
-    );
+    EventsOn('midi_message', updateMessage);
 
     return () => {
-      cancelConnectedDevices();
-      cancelMidiMessages();
+      EventsOff('connected_devices');
+      EventsOff('midi_message');
     };
-  });
+  }, [updateMIDIDevices, updateMessage]);
 
   return (
     <div id='App' className='h-screen'>
@@ -60,7 +58,11 @@ function App() {
         </div>
         <div className='col-span-3 h-screen'>
           <Toolbar />
-          <FiltersBar onFilterChange={(f) => {setFilter(f)}} />
+          <FiltersBar
+            onFilterChange={(f) => {
+              setFilter(f);
+            }}
+          />
           <MessagesTable
             messages={midiMessages}
             selectedDevice={selectedDevice}

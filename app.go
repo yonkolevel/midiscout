@@ -34,6 +34,10 @@ func (a *App) startup(ctx context.Context) {
 	}
 }
 
+func (a *App) shutdown(ctx context.Context) {
+	a.scout.Stop()
+}
+
 // Greet returns a greeting for the given name
 func (a *App) GetDevices() []*devices.MIDIDevice {
 	var connectedDevices []*devices.MIDIDevice

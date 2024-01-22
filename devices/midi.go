@@ -82,57 +82,72 @@ func (s *Scout) Start(ctx context.Context) error {
 
 	connected := make(chan DeviceEvent)
 	disconnected := make(chan DeviceEvent)
+	drv, err := driver.New()
+	s.Driver = drv
 
-	go s.watchDevices(500*time.Millisecond, connected, disconnected)
+	must(err)
 
-	for {
-		select {
-		case event := <-connected:
-			fmt.Println("Device connected:", event.Device)
-			// Add logic to start listening to the connected device
+	go func() {
+		time.Sleep(1 * time.Second)
+		s.watchDevices(drv, 500*time.Millisecond, connected, disconnected)
+	}()
 
-			in, err := midi.FindInPort(event.Device)
-			if err != nil {
-				fmt.Printf("can't find %s", event.Device)
-				continue
-			}
+	go func() {
+		for {
+			select {
+			case event := <-connected:
+				fmt.Println("Device connected:", event.Device)
+				// Add logic to start listening to the connected device
 
-			_, err = midi.ListenTo(in, func(msg midi.Message, timestampms int32) {
-				var bt []byte
-				var ch, key, vel, pressure uint8
-				var relative int16
-				var absolute uint16
-
-				messageID = messageID + 1
-
-				switch {
-				case msg.GetSysEx(&bt):
-					fmt.Printf("got sysex: % X\n", bt)
-				case msg.GetNoteStart(&ch, &key, &vel):
-					s.DataStore.AddMessage(MIDIMessage{Type: NoteOn, Channel: int(ch), DeviceID: in.String(), Note: int(key), Velocity: int(vel), ID: messageID})
-					runtime.EventsEmit(s.ctx, "midi_message", &MIDIMessage{Type: NoteOn, Channel: int(ch), DeviceID: in.String(), Note: int(key), Velocity: int(vel), ID: messageID})
-				case msg.GetNoteEnd(&ch, &key):
-					s.DataStore.AddMessage(MIDIMessage{Type: NoteOff, Channel: int(ch), DeviceID: in.String(), Note: int(key), Velocity: int(vel), ID: messageID})
-					runtime.EventsEmit(s.ctx, "midi_message", &MIDIMessage{Type: NoteOff, Channel: int(ch), DeviceID: in.String(), Note: int(key), Velocity: int(vel), ID: messageID})
-				case msg.GetControlChange(&ch, &key, &vel):
-					s.DataStore.AddMessage(MIDIMessage{Type: ControlChange, Channel: int(ch), DeviceID: in.String(), Note: int(key), Velocity: int(vel), ID: messageID})
-				case msg.GetProgramChange(&ch, &key):
-					s.DataStore.AddMessage(MIDIMessage{Type: ProgramChange, Channel: int(ch), DeviceID: in.String(), Note: int(key), Velocity: int(vel), ID: messageID})
-				case msg.GetAfterTouch(&ch, &pressure):
-					s.DataStore.AddMessage(MIDIMessage{Type: Aftertouch, Channel: int(ch), DeviceID: in.String(), Note: int(key), Velocity: int(vel), ID: messageID})
-				case msg.GetPitchBend(&ch, &relative, &absolute):
-					s.DataStore.AddMessage(MIDIMessage{Type: PitchBend, Channel: int(ch), DeviceID: in.String(), Note: int(key), Velocity: int(vel), ID: messageID})
-				case msg.GetSysEx(&bt):
-					s.DataStore.AddMessage(MIDIMessage{Type: SysEx, Channel: int(ch), DeviceID: in.String(), Note: int(key), Velocity: int(vel), ID: messageID, Data: bt})
-				default:
-					// ignore
+				in, err := midi.FindInPort(event.Device)
+				if err != nil {
+					fmt.Printf("can't find %s", event.Device)
+					continue
 				}
-			}, midi.UseSysEx())
 
-		case event := <-disconnected:
-			fmt.Println("Device disconnected:", event.Device)
+				_, err = midi.ListenTo(in, func(msg midi.Message, timestampms int32) {
+					var bt []byte
+					var ch, key, vel, pressure uint8
+					var relative int16
+					var absolute uint16
+
+					messageID = messageID + 1
+
+					switch {
+					case msg.GetSysEx(&bt):
+						fmt.Printf("got sysex: % X\n", bt)
+					case msg.GetNoteStart(&ch, &key, &vel):
+						s.DataStore.AddMessage(MIDIMessage{Type: NoteOn, Channel: int(ch), DeviceID: in.String(), Note: int(key), Velocity: int(vel), ID: messageID})
+						runtime.EventsEmit(s.ctx, "midi_message", &MIDIMessage{Type: NoteOn, Channel: int(ch), DeviceID: in.String(), Note: int(key), Velocity: int(vel), ID: messageID})
+					case msg.GetNoteEnd(&ch, &key):
+						s.DataStore.AddMessage(MIDIMessage{Type: NoteOff, Channel: int(ch), DeviceID: in.String(), Note: int(key), Velocity: int(vel), ID: messageID})
+						runtime.EventsEmit(s.ctx, "midi_message", &MIDIMessage{Type: NoteOff, Channel: int(ch), DeviceID: in.String(), Note: int(key), Velocity: int(vel), ID: messageID})
+					case msg.GetControlChange(&ch, &key, &vel):
+						s.DataStore.AddMessage(MIDIMessage{Type: ControlChange, Channel: int(ch), DeviceID: in.String(), Note: int(key), Velocity: int(vel), ID: messageID})
+					case msg.GetProgramChange(&ch, &key):
+						s.DataStore.AddMessage(MIDIMessage{Type: ProgramChange, Channel: int(ch), DeviceID: in.String(), Note: int(key), Velocity: int(vel), ID: messageID})
+					case msg.GetAfterTouch(&ch, &pressure):
+						s.DataStore.AddMessage(MIDIMessage{Type: Aftertouch, Channel: int(ch), DeviceID: in.String(), Note: int(key), Velocity: int(vel), ID: messageID})
+					case msg.GetPitchBend(&ch, &relative, &absolute):
+						s.DataStore.AddMessage(MIDIMessage{Type: PitchBend, Channel: int(ch), DeviceID: in.String(), Note: int(key), Velocity: int(vel), ID: messageID})
+					case msg.GetSysEx(&bt):
+						s.DataStore.AddMessage(MIDIMessage{Type: SysEx, Channel: int(ch), DeviceID: in.String(), Note: int(key), Velocity: int(vel), ID: messageID, Data: bt})
+					default:
+						// ignore
+					}
+				}, midi.UseSysEx())
+
+			case event := <-disconnected:
+				in, err := midi.FindInPort(event.Device)
+				if err != nil {
+					fmt.Printf("can't find %s", event.Device)
+					continue
+				}
+				in.Close()
+				fmt.Println("Device disconnected:", event.Device)
+			}
 		}
-	}
+	}()
 
 	return nil
 }
@@ -141,11 +156,8 @@ func (p *Scout) Stop() {
 	p.closeSession()
 }
 
-func listDevices() (map[string]bool, error) {
+func listDevices(drv *driver.Driver) (map[string]bool, error) {
 	devices := make(map[string]bool)
-	drv, err := driver.New()
-
-	must(err)
 
 	ins, err := drv.Ins()
 
@@ -166,12 +178,11 @@ func listDevices() (map[string]bool, error) {
 	return devices, nil
 }
 
-func (s *Scout) watchDevices(interval time.Duration, connected chan<- DeviceEvent, disconnected chan<- DeviceEvent) {
+func (s *Scout) watchDevices(drv *driver.Driver, interval time.Duration, connected chan<- DeviceEvent, disconnected chan<- DeviceEvent) {
 	lastDevices := make(map[string]bool)
 
 	for {
-		currentDevices, err := listDevices()
-		runtime.LogDebug(s.ctx, fmt.Sprintf("current devices: %v", currentDevices))
+		currentDevices, err := listDevices(drv)
 
 		if err != nil {
 			fmt.Println("Error listing devices:", err)
@@ -192,12 +203,10 @@ func (s *Scout) watchDevices(interval time.Duration, connected chan<- DeviceEven
 			}
 		}
 
-		lastDevices = currentDevices // Update the lastDevices to the current state
-
-		runtime.LogDebug(s.ctx, fmt.Sprintf("current devices: %d", len(currentDevices)))
-		runtime.LogDebug(s.ctx, fmt.Sprintf("connected devices: %d", len(s.ConnectedDevices)))
-
-		runtime.EventsEmit(s.ctx, "connected_devices", currentDevices)
+		if len(currentDevices) != len(lastDevices) {
+			runtime.EventsEmit(s.ctx, "connected_devices", currentDevices)
+			lastDevices = currentDevices
+		}
 
 		time.Sleep(interval)
 	}
