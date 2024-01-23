@@ -100,3 +100,10 @@ func (store *MidiDataStore) GetMessages(filters *Filters) []MIDIMessage {
 
 	return filteredMessages
 }
+
+func (store *MidiDataStore) ClearAllMessages() {
+	store.mu.Lock()
+	defer store.mu.Unlock()
+
+	store.messages = []MIDIMessage{}
+}

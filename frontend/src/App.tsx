@@ -58,8 +58,12 @@ function App() {
         <div className='col-span-3 h-screen'>
           <Toolbar
             onTogglePlay={(value: boolean) => {
-              const event = value ? 'stop_listen' : 'start_listen';
+              const event = value == false ? 'stop_listen' : 'start_listen';
               EventsEmit(event);
+            }}
+            onClearMessages={() => {
+              EventsEmit('clear_messages');
+              setMidiMessages([]);
             }}
           />
           <FiltersBar

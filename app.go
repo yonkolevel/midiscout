@@ -39,6 +39,11 @@ func (a *App) startup(ctx context.Context) {
 		a.scout.StopListen()
 	})
 
+	runtime.EventsOn(ctx, "clear_messages", func(data ...interface{}) {
+		runtime.LogDebug(ctx, "Clearing messages")
+		a.scout.DataStore.ClearAllMessages()
+	})
+
 	err := a.scout.Start(ctx)
 
 	if err != nil {

@@ -1,7 +1,9 @@
 import { useCallback, useState } from 'react';
+import TrashFill from './icons/TrashFill';
 
 interface IToolbarProps {
   onTogglePlay?: (boolean: boolean) => void;
+  onClearMessages?: () => void;
 }
 
 const PauseICon = (props = {}) => (
@@ -36,15 +38,18 @@ const PlayIcon = (props: {}) => (
   </svg>
 );
 
-const Toolbar: React.FunctionComponent<IToolbarProps> = ({ onTogglePlay }) => {
+const Toolbar: React.FunctionComponent<IToolbarProps> = ({
+  onTogglePlay,
+  onClearMessages,
+}) => {
   const [isActive, setIsActive] = useState(true);
   const toggle = useCallback(() => {
     setIsActive(!isActive);
     onTogglePlay?.(!isActive);
   }, [isActive]);
   return (
-    <div className='flex justify-between items-center p-4'>
-      <label className='swap'>
+    <div className='flex items-center p-4'>
+      <label className='swap pr-4'>
         <input type='checkbox' />
         <span className='btn swap-on' onClick={toggle}>
           <PlayIcon />
@@ -53,6 +58,10 @@ const Toolbar: React.FunctionComponent<IToolbarProps> = ({ onTogglePlay }) => {
           <PauseICon />
         </span>
       </label>
+
+      <button className='btn btn-ghost' onClick={onClearMessages}>
+        <TrashFill className='text-base-500' />
+      </button>
     </div>
   );
 };
