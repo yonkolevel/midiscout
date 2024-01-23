@@ -21,8 +21,8 @@ const SideNav: React.FunctionComponent<SideNavProps> = ({ items, onSelectedDevic
   >();
 
   return (
-    <div className='flex flex-col justify-between h-[100%]'>
-      <ul className='menu bg-base-300 w-56 p-4 [&_li>*]:rounded-none'>
+    <div className='flex flex-col justify-between h-screen'>
+      <ul className='menu h-screen bg-base-300 w-56 p-4 [&_li>*]:rounded-none'>
         {items.map((item) => {
           const isSelected = item.id === selectedDevice;
 
@@ -36,7 +36,7 @@ const SideNav: React.FunctionComponent<SideNavProps> = ({ items, onSelectedDevic
             >
               <a
                 onClick={() => {
-                  if(selectedDevice === item.id) { 
+                  if (selectedDevice === item.id) {
                     setSelectedDevice(undefined);
                     if (onSelectedDeviceChange) {
                       onSelectedDeviceChange('');

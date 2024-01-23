@@ -60,6 +60,8 @@ func main() {
 			},
 			WindowIsTranslucent: true,
 		},
+		MinWidth:  1024,
+		MinHeight: 768,
 	})
 
 	if err != nil {

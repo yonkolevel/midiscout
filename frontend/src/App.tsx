@@ -50,7 +50,7 @@ function App() {
   return (
     <div id='App' className='h-screen'>
       <div className='grid grid-cols-4 h-screen gap-10'>
-        <div className='col-span-1 bg-base-300'>
+        <div className='col-span-1 bg-base-300 m-w-96'>
           <SideNav
             items={midiDevices.map((d) => ({ id: d.DeviceID, name: d.Name }))}
             onSelectedDeviceChange={(device) => setSelectedDevice(device)}
