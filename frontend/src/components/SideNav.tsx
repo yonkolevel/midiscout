@@ -1,6 +1,4 @@
 import * as React from 'react';
-import SquareFill from './icons/Square';
-import CircleFill from './icons/Circle';
 import EllipsisMessage from './icons/EllipsisMessage';
 import PianoKeys from './icons/PianoKeys';
 
