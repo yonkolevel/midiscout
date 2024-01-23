@@ -3,6 +3,8 @@ package main
 import (
 	"changeme/devices"
 	"context"
+
+	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 // App struct
@@ -26,6 +28,16 @@ func (a *App) startup(ctx context.Context) {
 	if a.scout == nil {
 		panic("Scout is nil")
 	}
+
+	runtime.EventsOn(ctx, "start_listen", func(data ...interface{}) {
+		runtime.LogDebug(ctx, "Starting to listen")
+		a.scout.StartListen()
+	})
+
+	runtime.EventsOn(ctx, "stop_listen", func(data ...interface{}) {
+		runtime.LogDebug(ctx, "Stopping to listen")
+		a.scout.StopListen()
+	})
 
 	err := a.scout.Start(ctx)
 

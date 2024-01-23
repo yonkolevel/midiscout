@@ -1,6 +1,8 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 
-interface IToolbarProps {}
+interface IToolbarProps {
+  onTogglePlay?: (boolean: boolean) => void;
+}
 
 const PauseICon = (props = {}) => (
   <svg
@@ -34,9 +36,12 @@ const PlayIcon = (props: {}) => (
   </svg>
 );
 
-const Toolbar: React.FunctionComponent<IToolbarProps> = (props) => {
-  const [isActive, setIsActive] = useState(false);
-  const toggle = () => setIsActive(!isActive);
+const Toolbar: React.FunctionComponent<IToolbarProps> = ({ onTogglePlay }) => {
+  const [isActive, setIsActive] = useState(true);
+  const toggle = useCallback(() => {
+    setIsActive(!isActive);
+    onTogglePlay?.(!isActive);
+  }, [isActive]);
   return (
     <div className='flex justify-between items-center p-4'>
       <label className='swap'>

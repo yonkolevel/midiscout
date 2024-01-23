@@ -5,6 +5,7 @@ import SideNav from './components/SideNav';
 import MessagesTable from './components/MessagesTable';
 import Toolbar from './components/Toolbar';
 import {
+  EventsEmit,
   EventsOff,
   EventsOn,
   EventsOnMultiple,
@@ -18,6 +19,7 @@ function App() {
   const [midiMessages, setMidiMessages] = useState<MIDIMessage[]>([]);
   const [selectedDevice, setSelectedDevice] = useState<string>();
   const [filter, setFilter] = useState<Filter>();
+  const [listenToMidiMessages, setListenToMidiMessages] = useState(true);
 
   const updateMIDIDevices = useCallback((devices: MIDIDevice[]) => {
     const midiDevices = Object.keys(devices).map<MIDIDevice>((name) => ({
@@ -34,10 +36,7 @@ function App() {
   }, []);
 
   useEffect(() => {
-    EventsOn(
-      'connected_devices',
-      updateMIDIDevices
-    );
+    EventsOn('connected_devices', updateMIDIDevices);
 
     EventsOn('midi_message', updateMessage);
 
@@ -57,7 +56,12 @@ function App() {
           />
         </div>
         <div className='col-span-3 h-screen'>
-          <Toolbar />
+          <Toolbar
+            onTogglePlay={(value: boolean) => {
+              const event = value ? 'stop_listen' : 'start_listen';
+              EventsEmit(event);
+            }}
+          />
           <FiltersBar
             onFilterChange={(f) => {
               setFilter(f);

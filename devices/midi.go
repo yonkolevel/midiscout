@@ -58,6 +58,7 @@ type Scout struct {
 	ConnectedDevices []string
 	ctx              context.Context
 	DataStore        *MidiDataStore
+	IsListening      bool
 }
 
 func must(err error) {
@@ -73,7 +74,8 @@ func (s *Scout) closeSession() error {
 // NewScout returns a new instance of Scout
 func NewScout() *Scout {
 	return &Scout{
-		DataStore: NewMidiDataStore(),
+		DataStore:   NewMidiDataStore(),
+		IsListening: true,
 	}
 }
 
@@ -101,11 +103,15 @@ func (s *Scout) Start(ctx context.Context) error {
 
 				in, err := midi.FindInPort(event.Device)
 				if err != nil {
-					fmt.Printf("can't find %s", event.Device)
+					runtime.LogError(s.ctx, err.Error())
 					continue
 				}
 
 				_, err = midi.ListenTo(in, func(msg midi.Message, timestampms int32) {
+					if s.IsListening == false {
+						return
+					}
+
 					var bt []byte
 					var ch, key, vel, pressure uint8
 					var relative int16
@@ -140,11 +146,10 @@ func (s *Scout) Start(ctx context.Context) error {
 			case event := <-disconnected:
 				in, err := midi.FindInPort(event.Device)
 				if err != nil {
-					fmt.Printf("can't find %s", event.Device)
+					runtime.LogError(s.ctx, err.Error())
 					continue
 				}
 				in.Close()
-				fmt.Println("Device disconnected:", event.Device)
 			}
 		}
 	}()
@@ -154,6 +159,14 @@ func (s *Scout) Start(ctx context.Context) error {
 
 func (p *Scout) Stop() {
 	p.closeSession()
+}
+
+func (s *Scout) StartListen() {
+	s.IsListening = true
+}
+
+func (s *Scout) StopListen() {
+	s.IsListening = false
 }
 
 func listDevices(drv *driver.Driver) (map[string]bool, error) {
