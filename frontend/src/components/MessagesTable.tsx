@@ -2,6 +2,7 @@ import * as React from 'react';
 import { Filter, MIDIMessage, MessageType } from '../types';
 import ChevronDown from './icons/ChevronDown';
 import Container from './Container';
+import CircleFill from './icons/Circle';
 
 interface IMessagesTableProps {
   messages: MIDIMessage[];
@@ -10,6 +11,17 @@ interface IMessagesTableProps {
 }
 
 interface IFiltersProps {}
+
+const ColorsByNoteType: { [key in MessageType]: string } = {
+  NoteOn: 'text-green',
+  NoteOff: 'text-green',
+  ControlChange: 'text-orange',
+  ProgramChange: 'text-pink',
+  PitchBend: 'text-blue',
+  Aftertouch: 'text-blue',
+  SysEx: 'text-purple',
+  ChannelPressure: '',
+};
 
 const Filters: React.FunctionComponent<IFiltersProps> = (props) => {
   return (
@@ -58,85 +70,106 @@ const MessagesTable: React.FunctionComponent<IMessagesTableProps> = ({
   selectedDevice,
   filter,
 }) => {
-
   console.log(selectedDevice);
-  if(selectedDevice) {
-    tableData = tableData.filter((message) => message.DeviceID === selectedDevice);
+  if (selectedDevice) {
+    tableData = tableData.filter(
+      (message) => message.DeviceID === selectedDevice
+    );
   }
 
   if (filter == MessageType.NoteOn) {
-    tableData = tableData.filter((message) => message.Type === MessageType.NoteOn);
+    tableData = tableData.filter(
+      (message) => message.Type === MessageType.NoteOn
+    );
   }
 
   if (filter == MessageType.NoteOff) {
-    tableData = tableData.filter((message) => message.Type === MessageType.NoteOff);
-  }
-
-  if (filter == MessageType.ControlChange) { 
-    tableData = tableData.filter((message) => message.Type === MessageType.ControlChange);
-  }
-
-  if (filter == MessageType.ProgramChange) { 
-    tableData = tableData.filter((message) => message.Type === MessageType.ProgramChange);
-  }
-
-  if (filter == MessageType.PitchBend) { 
-    tableData = tableData.filter((message) => message.Type === MessageType.PitchBend);
-  }
-
-  if (filter == MessageType.Aftertouch) { 
-    tableData = tableData.filter((message) => message.Type === MessageType.Aftertouch);
-  }
-
-  if (filter == MessageType.SysEx) { 
-    tableData = tableData.filter((message) => message.Type === MessageType.SysEx);
-  }
-
-
-
-    return (
-      <Container>
-        <div className='relative w-full'>
-          <div className='z-10 bg-base-100'>
-            <Filters />
-            <div className='divider before:bg-orange-700 after:bg-orange-700'></div>
-          </div>
-          <div className='pr-4 flex-none overflow-hidden lg:overflow-auto max-h-96'>
-            <table className='table table-zebra px-8'>
-              <thead>
-                <tr>
-                  <th scope='col' className='py-3 px-6'>
-                    ID
-                  </th>
-                  <th scope='col' className='py-3 px-6'>
-                    Type
-                  </th>
-                  <th scope='col' className='py-3 px-6'>
-                    Channel
-                  </th>
-                  <th scope='col' className='py-3 px-6'>
-                    Data
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {tableData.map((row) => (
-                  <tr
-                    key={row.ID}
-                    //   className='bg-white border-b dark:bg-gray-800 dark:border-gray-700'
-                  >
-                    <td className='py-4 px-6'>{row.ID}</td>
-                    <td className='py-4 px-6'>{row.Type}</td>
-                    <td className='py-4 px-6'>{row.Channel}</td>
-                    <td className='py-4 px-6'>{row.Note}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </Container>
+    tableData = tableData.filter(
+      (message) => message.Type === MessageType.NoteOff
     );
+  }
+
+  if (filter == MessageType.ControlChange) {
+    tableData = tableData.filter(
+      (message) => message.Type === MessageType.ControlChange
+    );
+  }
+
+  if (filter == MessageType.ProgramChange) {
+    tableData = tableData.filter(
+      (message) => message.Type === MessageType.ProgramChange
+    );
+  }
+
+  if (filter == MessageType.PitchBend) {
+    tableData = tableData.filter(
+      (message) => message.Type === MessageType.PitchBend
+    );
+  }
+
+  if (filter == MessageType.Aftertouch) {
+    tableData = tableData.filter(
+      (message) => message.Type === MessageType.Aftertouch
+    );
+  }
+
+  if (filter == MessageType.SysEx) {
+    tableData = tableData.filter(
+      (message) => message.Type === MessageType.SysEx
+    );
+  }
+
+  return (
+    <Container>
+      <div className='relative w-full'>
+        <div className='z-10 bg-base-100'>
+          <Filters />
+          <div className='divider before:bg-slate-800 after:bg-slate-800'></div>
+        </div>
+        <div className='pr-4 flex-none overflow-hidden lg:overflow-auto max-h-96'>
+          <table className='table table-zebra px-8'>
+            <thead>
+              <tr>
+                <th>
+                  <label></label>
+                </th>
+                <th scope='col' className='py-3 px-6'>
+                  ID
+                </th>
+                <th scope='col' className='py-3 px-6'>
+                  Type
+                </th>
+                <th scope='col' className='py-3 px-6'>
+                  Channel
+                </th>
+                <th scope='col' className='py-3 px-6'>
+                  Data
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {tableData.map((row) => (
+                <tr
+                  key={row.ID}
+                  //   className='bg-white border-b dark:bg-gray-800 dark:border-gray-700'
+                >
+                  <th>
+                    <label>
+                      <CircleFill className={ColorsByNoteType[row.Type]} />
+                    </label>
+                  </th>
+                  <td className='py-4 px-6'>{row.ID}</td>
+                  <td className='py-4 px-6'>{row.Type}</td>
+                  <td className='py-4 px-6'>{row.Channel}</td>
+                  <td className='py-4 px-6'>{row.Note}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </Container>
+  );
 };
 
 export default MessagesTable;

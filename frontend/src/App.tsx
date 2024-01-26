@@ -11,12 +11,21 @@ import {
   EventsOnMultiple,
   EventsOnce,
 } from '../wailsjs/runtime';
-import { Filter, MIDIDevice, MIDIMessage } from './types';
+import { Filter, MIDIDevice, MIDIMessage, MessageType } from './types';
 import Modal from './components/Modal';
 
 function App() {
   const [midiDevices, setMIDIDevices] = useState<MIDIDevice[]>([]);
-  const [midiMessages, setMidiMessages] = useState<MIDIMessage[]>([]);
+  const [midiMessages, setMidiMessages] = useState<MIDIMessage[]>([
+    {
+      Channel: 0,
+      DeviceID: 'test',
+      ID: 1,
+      Note: 0,
+      Type: MessageType.NoteOn,
+      Velocity: 127,
+    },
+  ]);
   const [selectedDevice, setSelectedDevice] = useState<string>();
   const [filter, setFilter] = useState<Filter>();
   const [listenToMidiMessages, setListenToMidiMessages] = useState(true);
@@ -48,34 +57,41 @@ function App() {
 
   return (
     <div id='App' className='h-screen'>
-      <div className='grid grid-cols-4 h-screen gap-10'>
-        <div className='col-span-1 bg-base-300 m-w-96'>
+      <div className='grid grid-cols-4 h-screen'>
+        <div className='col-span-1 bg-base-300 m-w-96 p-2 border-r border-slate-800	'>
           <SideNav
             items={midiDevices.map((d) => ({ id: d.DeviceID, name: d.Name }))}
             onSelectedDeviceChange={(device) => setSelectedDevice(device)}
           />
         </div>
-        <div className='col-span-3 h-screen'>
-          <Toolbar
-            onTogglePlay={(value: boolean) => {
-              const event = value == false ? 'stop_listen' : 'start_listen';
-              EventsEmit(event);
-            }}
-            onClearMessages={() => {
-              EventsEmit('clear_messages');
-              setMidiMessages([]);
-            }}
-          />
-          <FiltersBar
-            onFilterChange={(f) => {
-              setFilter(f);
-            }}
-          />
-          <MessagesTable
-            messages={midiMessages}
-            selectedDevice={selectedDevice}
-            filter={filter}
-          />
+        <div className='col-span-3 h-screen flex flex-col justify-between'>
+          <div>
+            <Toolbar
+              onTogglePlay={(value: boolean) => {
+                const event = value == false ? 'stop_listen' : 'start_listen';
+                EventsEmit(event);
+              }}
+              onClearMessages={() => {
+                EventsEmit('clear_messages');
+                setMidiMessages([]);
+              }}
+            />
+            <FiltersBar
+              onFilterChange={(f) => {
+                setFilter(f);
+              }}
+            />
+            <div className='flex-grow'>
+              <MessagesTable
+                messages={midiMessages}
+                selectedDevice={selectedDevice}
+                filter={filter}
+              />
+            </div>
+          </div>
+          <div className='px-4 py-2 bg-base-300 justify-self-end	'>
+            <div className='text-xs'>{midiMessages.length} Received</div>
+          </div>
         </div>
       </div>
       <Modal />

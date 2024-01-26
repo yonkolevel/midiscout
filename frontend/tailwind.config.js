@@ -7,6 +7,14 @@ export default {
       fontFamily: {
         sans: ['Open Sans', 'sans-serif'],
       },
+      colors: {
+        green: '#00FF9E',
+        orange: '#FF5C24',
+        pink: '#FF245B',
+        black: '#1A1C20',
+        blue: '#2496FF',
+        purple: '#8557FF',
+      },
     },
   },
   plugins: [require('daisyui')],
@@ -22,7 +30,7 @@ export default {
           error: '#FF5E57',
         },
       },
-      'light'
+      'light',
     ],
   },
 };

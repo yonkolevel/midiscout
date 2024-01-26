@@ -5,5 +5,7 @@
 @layer base {
   html {
     font-family: 'Open Sans', sans-serif;
+    max-height: 768px;
+    overflow: hidden;
   }
 }

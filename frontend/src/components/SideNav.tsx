@@ -13,14 +13,17 @@ interface SideNavProps {
   onSelectedDeviceChange?: (device: string) => void;
 }
 
-const SideNav: React.FunctionComponent<SideNavProps> = ({ items, onSelectedDeviceChange }) => {
+const SideNav: React.FunctionComponent<SideNavProps> = ({
+  items,
+  onSelectedDeviceChange,
+}) => {
   const [selectedDevice, setSelectedDevice] = React.useState<
     string | undefined
   >();
 
   return (
     <div className='flex flex-col justify-between h-screen'>
-      <ul className='menu h-screen bg-base-300 w-56 p-4 [&_li>*]:rounded-none'>
+      <ul className='menu h-screen bg-base-300 [&_li>*]:rounded-none'>
         {items.map((item) => {
           const isSelected = item.id === selectedDevice;
 
