@@ -1,0 +1,13 @@
+{
+  "apple_id": {
+    "username": "rj.abreu@outlook.com",
+    "password": "@env:APPLE_PASSWORD",
+    "provider": "XTWN7MS58G"
+  },
+  "notarize": [
+    {
+      "path": "midiscout.app",
+      "bundle_id": "midiscout.com.yonkolevel"
+    }
+  ]
+}
