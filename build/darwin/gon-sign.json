@@ -1,5 +1,5 @@
 {
-  "source": ["./build/bin/midiscout"],
+  "source": ["./build/bin/midiscout.app"],
   "bundle_id": "midiscout.com.yonkolevel",
   "apple_id": {
     "username": "rj.abreu@outlook.com",
@@ -12,9 +12,12 @@
   "zip": {
     "output_path": "./build/bin/midiscout.zip"
   },
+  "dmg": {
+    "path": "./build/bin/midiscout.dmg"
+  },
   "notarize": [
     {
-      "path": "./build/bin/midiscout.zip",
+      "path": "./build/bin/midiscout.dmg",
       "bundle_id": "midiscout.com.yonkolevel"
     }
   ]
