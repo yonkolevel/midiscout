@@ -13,7 +13,8 @@
     "output_path": "./build/bin/midiscout.zip"
   },
   "dmg": {
-    "output_path": "./build/bin/midiscout.dmg"
+    "output_path": "./build/bin/midiscout.dmg",
+    "volume_name": "midiscout"
   },
   "notarize": [
     {

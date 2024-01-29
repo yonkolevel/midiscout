@@ -16,16 +16,7 @@ import Modal from './components/Modal';
 
 function App() {
   const [midiDevices, setMIDIDevices] = useState<MIDIDevice[]>([]);
-  const [midiMessages, setMidiMessages] = useState<MIDIMessage[]>([
-    {
-      Channel: 0,
-      DeviceID: 'test',
-      ID: 1,
-      Note: 0,
-      Type: MessageType.NoteOn,
-      Velocity: 127,
-    },
-  ]);
+  const [midiMessages, setMidiMessages] = useState<MIDIMessage[]>([]);
   const [selectedDevice, setSelectedDevice] = useState<string>();
   const [filter, setFilter] = useState<Filter>();
   const [listenToMidiMessages, setListenToMidiMessages] = useState(true);
