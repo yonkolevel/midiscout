@@ -9,6 +9,9 @@
   "sign": {
     "application_identity": "Developer ID Application: Yonko Level Ltd (XTWN7MS58G)"
   },
+  "zip": {
+    "output_path": "./build/bin/midiscout.zip"
+  },
   "notarize": [
     {
       "path": "./build/bin/midiscout.zip",
