@@ -11,7 +11,7 @@
   },
   "notarize": [
     {
-      "path": "./build/bin/midiscout.app",
+      "path": "./build/bin/midiscout.zip",
       "bundle_id": "midiscout.com.yonkolevel"
     }
   ]
