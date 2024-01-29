@@ -31,27 +31,27 @@ jobs:
         run: |
           brew install Bearer/tap/gon
 
-      # - name: Import Code-Signing Certificates for macOS
-      #   if: matrix.platform == 'macos-latest'
-      #   uses: Apple-Actions/import-codesign-certs@v1
-      #   with:
-      #     # The certificates in a PKCS12 file encoded as a base64 string
-      #     p12-file-base64: ${{ secrets.APPLE_DEVELOPER_CERTIFICATE_P12_BASE64 }}
-      #     # The password used to import the PKCS12 file.
-      #     p12-password: ${{ secrets.APPLE_DEVELOPER_CERTIFICATE_PASSWORD }}
-      # - name: Sign our macOS binary
-      #   if: matrix.platform == 'macos-latest'
-      #   run: |
-      #     echo "Signing Package"
-      #     gon -log-level=info ./build/darwin/gon-sign.json
-
-      - name: Build and Sign MacOS Binaries
-        env:
-          AC_USERNAME: ${{ secrets.APPLE_USERNAME }}
-          AC_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+      - name: Import Code-Signing Certificates for macOS
+        if: matrix.platform == 'macos-latest'
+        uses: Apple-Actions/import-codesign-certs@v1
+        with:
+          # The certificates in a PKCS12 file encoded as a base64 string
+          p12-file-base64: ${{ secrets.APPLE_DEVELOPER_CERTIFICATE_P12_BASE64 }}
+          # The password used to import the PKCS12 file.
+          p12-password: ${{ secrets.APPLE_DEVELOPER_CERTIFICATE_PASSWORD }}
+      - name: Sign our macOS binary
         if: matrix.platform == 'macos-latest'
         run: |
-          ./scripts/build-macos.sh
+          echo "Signing Package"
+          gon -log-level=info ./build/darwin/gon-sign.json
+
+      # - name: Build and Sign MacOS Binaries
+      #   env:
+      #     AC_USERNAME: ${{ secrets.APPLE_USERNAME }}
+      #     AC_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+      #   if: matrix.platform == 'macos-latest'
+      #   run: |
+      #     ./scripts/build-macos.sh
 
       - name: upload artifacts macOS
         if: matrix.platform == 'macos-latest'
