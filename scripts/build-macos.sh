@@ -3,6 +3,8 @@
 export PATH=${PATH}:`go env GOPATH`/bin
 echo "building on AMD64"
 wails build -platform darwin/amd64 -clean
+echo "Code signing details"
+security find-identity -v -p codesigning
 echo "Signing Package"
 gon -log-level=info ./build/darwin/gon-sign.json
 echo "Zipping Package"
