@@ -2,7 +2,7 @@
   "source": ["./build/bin/midiscout.app"],
   "bundle_id": "midiscout.com.yonkolevel",
   "apple_id": {
-    "username": "@env:APPLE_USERNAME",
+    "username": "rj.abreu@outlook.com",
     "password": "@env:APPLE_PASSWORD",
     "provider": "XTWN7MS58G"
   },
