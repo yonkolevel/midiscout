@@ -1,6 +1,6 @@
 {
   "apple_id": {
-    "username": "rj.abreu@outlook.com",
+    "username": "@env:APPLE_USERNAME",
     "password": "@env:APPLE_PASSWORD",
     "provider": "XTWN7MS58G"
   },

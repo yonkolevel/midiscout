@@ -49,9 +49,9 @@ jobs:
         env:
           AC_USERNAME: ${{ secrets.APPLE_USERNAME }}
           AC_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+        if: matrix.platform == 'macos-latest'
         run: |
           ./scripts/build-macos.sh
-        if: matrix.os == 'macos-11'
 
       - name: upload artifacts macOS
         if: matrix.platform == 'macos-latest'
