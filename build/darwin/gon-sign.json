@@ -13,13 +13,12 @@
     "output_path": "./build/bin/midiscout.dmg",
     "volume_name": "midiscout"
   },
+  "zip": {
+    "output_path": "./build/bin/midiscout.zip"
+  },
   "notarize": [
     {
       "path": "./build/bin/midiscout.dmg",
-      "bundle_id": "midiscout.com.yonkolevel"
-    },
-    {
-      "path": "./build/bin/midiscout.zip",
       "bundle_id": "midiscout.com.yonkolevel"
     }
   ]
