@@ -1,5 +1,5 @@
 {
-  "source": ["./build/bin/midiscout.app"],
+  "source": ["./build/bin/*"],
   "bundle_id": "midiscout.com.yonkolevel",
   "apple_id": {
     "username": "rj.abreu@outlook.com",
