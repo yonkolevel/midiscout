@@ -33,7 +33,7 @@ const SideNav: React.FunctionComponent<SideNavProps> = ({
               className={`
           flex
 
-          ${isSelected && 'bg-orange-700'}`}
+          ${isSelected && 'bg-orange'}`}
             >
               <a
                 onClick={() => {

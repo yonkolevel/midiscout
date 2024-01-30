@@ -122,10 +122,11 @@ const MessagesTable: React.FunctionComponent<IMessagesTableProps> = ({
   return (
     <Container>
       <div className='relative w-full'>
-        <div className='z-10 bg-base-100'>
+        {/* TODO: implement dynamic filters */}
+        {/* <div className='z-10 bg-base-100'>
           <Filters />
           <div className='divider before:bg-slate-800 after:bg-slate-800'></div>
-        </div>
+        </div> */}
         <div className='pr-4 flex-none overflow-hidden lg:overflow-auto max-h-96'>
           <table className='table table-zebra px-8'>
             <thead>
