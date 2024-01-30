@@ -28,9 +28,9 @@ jobs:
         run: |
           wails build
 
-      # - name: Zip app
-      #   run: |
-      #     ditto -c -k --keepParent ./build/bin/midiscout.app ./build/bin/midiscout.zip
+      - name: Zip app
+        run: |
+          ditto -c -k --keepParent ./build/bin/midiscout.app ./build/bin/midiscout.zip
 
       - name: MacOS download gon for code signing and app notarization
         if: matrix.platform == 'macos-latest'
