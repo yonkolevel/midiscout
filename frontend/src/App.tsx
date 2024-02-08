@@ -4,15 +4,10 @@ import FiltersBar from './components/FiltersBar';
 import SideNav from './components/SideNav';
 import MessagesTable from './components/MessagesTable';
 import Toolbar from './components/Toolbar';
-import {
-  EventsEmit,
-  EventsOff,
-  EventsOn,
-  EventsOnMultiple,
-  EventsOnce,
-} from '../wailsjs/runtime';
+import { EventsEmit, EventsOff, EventsOn } from '../wailsjs/runtime';
 import { Filter, MIDIDevice, MIDIMessage, MessageType } from './types';
-import Modal from './components/Modal';
+import FeedbackModal from './components/FeedbackModal';
+import posthog from 'posthog-js';
 
 function App() {
   const [midiDevices, setMIDIDevices] = useState<MIDIDevice[]>([]);
@@ -27,6 +22,9 @@ function App() {
       Manufacturer: 'Unknown',
       DeviceID: name,
     }));
+
+    posthog.capture('connected_devices', { devices: midiDevices });
+    posthog.setPersonProperties({ devices: midiDevices });
 
     setMIDIDevices(midiDevices);
   }, []);
@@ -45,6 +43,12 @@ function App() {
       EventsOff('midi_message');
     };
   }, [updateMIDIDevices, updateMessage]);
+
+  useEffect(() => {
+    posthog.init(import.meta.env.VITE_POSTHOG_API_KEY, {
+      api_host: 'https://us.posthog.com',
+    });
+  }, []);
 
   return (
     <div id='App' className='h-screen'>
@@ -85,7 +89,7 @@ function App() {
           </div>
         </div>
       </div>
-      <Modal />
+      <FeedbackModal />
     </div>
   );
 }

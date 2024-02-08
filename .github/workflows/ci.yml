@@ -32,6 +32,10 @@ jobs:
       #   run: |
       #     ditto -c -k --keepParent ./build/bin/midiscout.app ./build/bin/midiscout.zip
 
+      - name: Create frontend .env file
+        run: |
+          echo "VITE_POSTHOG_API_KEY=${{ secrets.VITE_POSTHOG_API_KEY }}" > ./frontend/.env
+
       - name: MacOS download gon for code signing and app notarization
         if: matrix.platform == 'macos-latest'
         run: |
