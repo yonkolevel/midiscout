@@ -61,13 +61,6 @@ jobs:
         if: matrix.platform == 'macos-latest'
         run: |
           rm -rf ./build/bin/MIDI Scout.app
-      # - name: Build and Sign MacOS Binaries
-      #   env:
-      #     AC_USERNAME: ${{ secrets.APPLE_USERNAME }}
-      #     AC_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
-      #   if: matrix.platform == 'macos-latest'
-      #   run: |
-      #     ./scripts/build-macos.sh
 
       - name: upload artifacts macOS
         if: matrix.platform == 'macos-latest'
