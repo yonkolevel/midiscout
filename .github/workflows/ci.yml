@@ -60,7 +60,7 @@ jobs:
       - name: Cleanup app
         if: matrix.platform == 'macos-latest'
         run: |
-          rm -rf ./build/bin/midiscout.app
+          rm -rf ./build/bin/MIDI Scout.app
       # - name: Build and Sign MacOS Binaries
       #   env:
       #     AC_USERNAME: ${{ secrets.APPLE_USERNAME }}

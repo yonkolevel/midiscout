@@ -6,7 +6,7 @@
   },
   "notarize": [
     {
-      "path": "midiscout.app",
+      "path": "MIDI Scout.app",
       "bundle_id": "midiscout.com.yonkolevel"
     }
   ]
