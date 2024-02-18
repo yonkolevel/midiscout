@@ -28,10 +28,6 @@ jobs:
         run: |
           wails build
 
-      # - name: Zip app
-      #   run: |
-      #     ditto -c -k --keepParent ./build/bin/midiscout.app ./build/bin/midiscout.zip
-
       - name: Create frontend .env file
         run: |
           echo "VITE_POSTHOG_API_KEY=${{ secrets.VITE_POSTHOG_API_KEY }}" > ./frontend/.env
@@ -62,6 +58,7 @@ jobs:
           gon -log-level=info ./build/darwin/gon-sign.json
 
       - name: Cleanup app
+        if: matrix.platform == 'macos-latest'
         run: |
           rm -rf ./build/bin/midiscout.app
       # - name: Build and Sign MacOS Binaries
