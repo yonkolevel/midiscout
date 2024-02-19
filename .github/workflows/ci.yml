@@ -5,6 +5,7 @@ on:
     tags:
       # Match any new tag
       - '*'
+  workflow_dispatch:
 
 env:
   # Necessary for most environments as build failure can occur due to OOM issues
@@ -41,4 +42,4 @@ jobs:
           build-name: ${{ matrix.build.name }}
           build-platform: ${{ matrix.build.platform }}
           package: false
-          go-version: '1.20'
+          go-version: '1.21.3'
