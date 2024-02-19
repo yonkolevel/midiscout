@@ -1,76 +1,44 @@
-name: 'CI'
+name: Wails build
+
 on:
-  workflow_dispatch:
-    # This Action only starts when you go to Actions and manually run the workflow.
+  push:
+    tags:
+      # Match any new tag
+      - '*'
+
+env:
+  # Necessary for most environments as build failure can occur due to OOM issues
+  NODE_OPTIONS: '--max-old-space-size=4096'
 
 jobs:
-  package:
+  build:
     strategy:
+      # Failure in one platform build won't impact the others
+      fail-fast: false
       matrix:
-        platform: [windows-latest, macos-latest]
-        # platform: [macos-latest]
-        go-version: [1.21.3]
-    runs-on: ${{ matrix.platform }}
+        build:
+          - name: 'App'
+            platform: 'linux/amd64'
+            os: 'ubuntu-latest'
+          - name: 'App'
+            platform: 'windows/amd64'
+            os: 'windows-latest'
+          - name: 'App'
+            platform: 'darwin/universal'
+            os: 'macos-latest'
+
+    runs-on: ${{ matrix.build.os }}
     steps:
-      - uses: actions/checkout@v3
-      - name: Install Go
-        uses: actions/setup-go@v2
+      - name: Checkout
+        uses: actions/checkout@v2
         with:
-          go-version: ${{ matrix.go-version }}
-      - name: setup node
-        uses: actions/setup-node@v2
+          submodules: recursive
+
+      - name: Build wails
+        uses: dAppServer/wails-build-action@v2.2
+        id: build
         with:
-          node-version: 20.8.1
-      # You may need to manually build you frontend manually here, unless you have configured frontend build and install commands in wails.json.
-      - name: Get Wails
-        run: go install github.com/wailsapp/wails/v2/cmd/wails@latest
-      - name: Build Wails app
-        run: |
-          wails build
-
-      - name: Create frontend .env file
-        run: |
-          echo "VITE_POSTHOG_API_KEY=${{ secrets.VITE_POSTHOG_API_KEY }}" > ./frontend/.env
-
-      - name: MacOS download gon for code signing and app notarization
-        if: matrix.platform == 'macos-latest'
-        run: |
-          brew install Bearer/tap/gon
-
-      - name: Import Code-Signing Certificates for macOS
-        env:
-          APPLE_USERNAME: ${{ secrets.APPLE_USERNAME }}
-          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
-        if: matrix.platform == 'macos-latest'
-        uses: Apple-Actions/import-codesign-certs@v1
-        with:
-          # The certificates in a PKCS12 file encoded as a base64 string
-          p12-file-base64: ${{ secrets.APPLE_DEVELOPER_CERTIFICATE_P12_BASE64 }}
-          # The password used to import the PKCS12 file.
-          p12-password: ${{ secrets.APPLE_DEVELOPER_CERTIFICATE_PASSWORD }}
-      - name: Sign our macOS binary
-        env:
-          APPLE_USERNAME: ${{ secrets.APPLE_USERNAME }}
-          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
-        if: matrix.platform == 'macos-latest'
-        run: |
-          echo "Signing Package"
-          gon -log-level=info ./build/darwin/gon-sign.json
-
-      - name: Cleanup app
-        if: matrix.platform == 'macos-latest'
-        run: |
-          rm -rf ./build/bin/MIDI Scout.app
-
-      - name: upload artifacts macOS
-        if: matrix.platform == 'macos-latest'
-        uses: actions/upload-artifact@v2
-        with:
-          name: wails-binaries-macos
-          path: build/bin/*
-      - name: upload artifacts windows
-        if: matrix.platform == 'windows-latest'
-        uses: actions/upload-artifact@v2
-        with:
-          name: wails-binaries-windows
-          path: build/bin/*
+          build-name: ${{ matrix.build.name }}
+          build-platform: ${{ matrix.build.platform }}
+          package: false
+          go-version: '1.20'
