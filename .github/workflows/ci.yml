@@ -35,6 +35,10 @@ jobs:
         with:
           submodules: recursive
 
+      - name: Create frontend .env file
+        run: |
+          echo "VITE_POSTHOG_API_KEY=${{ secrets.VITE_POSTHOG_API_KEY }}" > ./frontend/.env
+
       - name: Build wails
         uses: dAppServer/wails-build-action@v2.2
         id: build
@@ -43,3 +47,7 @@ jobs:
           build-platform: ${{ matrix.build.platform }}
           package: false
           go-version: '1.21.3'
+          sign-macos-app-id: 'midiscout.com.yonkolevel'
+          sign-macos-apple-password: ${{ secrets.APPLE_PASSWORD }}
+          sign-macos-app-cert: ${{ secrets.APPLE_DEVELOPER_CERTIFICATE_P12_BASE64 }}
+          sign-macos-app-cert-password: ${{ secrets.APPLE_DEVELOPER_CERTIFICATE_PASSWORD }}
