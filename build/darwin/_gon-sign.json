@@ -1,5 +1,5 @@
 {
-  "source": ["./build/bin/MIDI Scout.app"],
+  "source": ["./build/bin/MIDIScout.app"],
   "bundle_id": "midiscout.com.yonkolevel",
   "apple_id": {
     "username": "rj.abreu@outlook.com",
@@ -10,12 +10,12 @@
     "application_identity": "Developer ID Application: Yonko Level Ltd (XTWN7MS58G)"
   },
   "dmg": {
-    "output_path": "./build/bin/MIDI Scout.dmg",
-    "volume_name": "MIDI Scout"
+    "output_path": "./build/bin/MIDIScout.dmg",
+    "volume_name": "MIDIScout"
   },
   "notarize": [
     {
-      "path": "./build/bin/MIDI Scout.dmg",
+      "path": "./build/bin/MIDIScout.dmg",
       "bundle_id": "midiscout.com.yonkolevel"
     }
   ]
