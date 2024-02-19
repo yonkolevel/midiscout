@@ -40,6 +40,7 @@ jobs:
         uses: dAppServer/wails-build-action@v2.2
         id: build
         with:
+          sign: true
           build-name: ${{ matrix.build.name }}
           build-platform: ${{ matrix.build.platform }}
           package: true

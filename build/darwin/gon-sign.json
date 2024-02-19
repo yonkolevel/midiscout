@@ -7,7 +7,8 @@
     "provider": "XTWN7MS58G"
   },
   "sign": {
-    "application_identity": "Developer ID Application: Yonko Level Ltd (XTWN7MS58G)"
+    "application_identity": "Developer ID Application: Yonko Level Ltd (XTWN7MS58G)",
+    "entitlements_file": "./build/darwin/entitlements.plist"
   },
   "dmg": {
     "output_path": "./build/bin/MIDIScout.dmg",
