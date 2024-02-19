@@ -19,9 +19,6 @@ jobs:
       matrix:
         build:
           - name: 'MIDIScout'
-            platform: 'linux/amd64'
-            os: 'ubuntu-latest'
-          - name: 'MIDIScout'
             platform: 'windows/amd64'
             os: 'windows-latest'
           - name: 'MIDIScout'
