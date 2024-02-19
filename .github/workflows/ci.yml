@@ -45,7 +45,7 @@ jobs:
         with:
           build-name: ${{ matrix.build.name }}
           build-platform: ${{ matrix.build.platform }}
-          package: false
+          package: true
           go-version: '1.21.3'
           sign-macos-app-id: 'midiscout.com.yonkolevel'
           sign-macos-apple-password: ${{ secrets.APPLE_PASSWORD }}
