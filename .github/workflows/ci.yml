@@ -18,8 +18,11 @@ jobs:
       fail-fast: false
       matrix:
         build:
+          # - name: 'MIDIScout'
+          #   platform: 'windows/amd64'
+          #   os: 'windows-latest'
           - name: 'MIDIScout'
-            platform: 'windows/amd64'
+            platform: 'windows/arm64'
             os: 'windows-latest'
           - name: 'MIDIScout'
             platform: 'darwin/universal'
