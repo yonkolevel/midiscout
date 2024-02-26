@@ -24,8 +24,10 @@ jobs:
       - name: Get Wails
         run: go install github.com/wailsapp/wails/v2/cmd/wails@latest
       - name: Build Wails app
+        env:
+          CGO_ENABLED: 1
         run: |
-          CGO_ENABLED=1 wails build -ldflags '-s'
+          wails build -ldflags '-s'
 
       - name: Create frontend .env file
         run: |
