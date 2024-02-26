@@ -15,14 +15,11 @@ jobs:
   build:
     strategy:
       # Failure in one platform build won't impact the others
-      fail-fast: false
+      fail-fast: true
       matrix:
         build:
           - name: 'MIDIScout'
             platform: 'windows/amd64'
-            os: 'windows-latest'
-          - name: 'MIDIScout'
-            platform: 'windows/arm64'
             os: 'windows-latest'
           - name: 'MIDIScout'
             platform: 'darwin/universal'
@@ -46,6 +43,7 @@ jobs:
           CGO_ENABLED: 1
         with:
           sign: true
+          nsis: false
           build-name: ${{ matrix.build.name }}
           build-platform: ${{ matrix.build.platform }}
           package: true
