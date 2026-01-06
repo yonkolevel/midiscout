@@ -1,8 +1,8 @@
 import * as React from 'react';
+import { useMemo } from 'react';
 import { Filter, MIDIMessage, MessageType } from '../types';
-import ChevronDown from './icons/ChevronDown';
-import Container from './Container';
-import CircleFill from './icons/Circle';
+import { useTableSort } from '../hooks/useTableSort';
+import SortableHeader from './table/SortableHeader';
 
 interface IMessagesTableProps {
   messages: MIDIMessage[];
@@ -13,179 +13,121 @@ interface IMessagesTableProps {
   onRowDoubleClick?: (message: MIDIMessage) => void;
 }
 
-interface IFiltersProps {}
-
 const ColorsByNoteType: { [key in MessageType]: string } = {
-  NoteOn: 'text-green',
-  NoteOff: 'text-green',
-  ControlChange: 'text-orange',
-  ProgramChange: 'text-pink',
-  PitchBend: 'text-blue',
-  Aftertouch: 'text-blue',
-  SysEx: 'text-purple',
-  ChannelPressure: '',
+  NoteOn: 'bg-success',
+  NoteOff: 'bg-success',
+  ControlChange: 'bg-primary',
+  ProgramChange: 'bg-accent',
+  PitchBend: 'bg-secondary',
+  Aftertouch: 'bg-secondary',
+  SysEx: 'bg-info',
+  ChannelPressure: 'bg-base-content/50',
 };
 
-const Filters: React.FunctionComponent<IFiltersProps> = (props) => {
-  return (
-    <div className='flex flex-row justify-even w-full'>
-      <div className='dropdown dropdown-bottom'>
-        <div tabIndex={0} role='button' className='btn m-1'>
-          Note
-          <ChevronDown />
-        </div>
-        <ul
-          tabIndex={0}
-          className='dropdown-content z-[1] menu p-2 shadow bg-base-300 rounded-box w-52'
-        >
-          <li>
-            <a>Note</a>
-          </li>
-          <li>
-            <a>Type</a>
-          </li>
-        </ul>
-      </div>
-
-      <div className='dropdown dropdown-bottom'>
-        <div tabIndex={0} role='button' className='btn m-1'>
-          Contains
-          <ChevronDown />
-        </div>
-        <ul
-          tabIndex={0}
-          className='dropdown-content z-[1] menu p-2 shadow bg-base-300 rounded-box w-52'
-        >
-          <li>
-            <a>Contains</a>
-          </li>
-          <li>
-            <a>Not contains</a>
-          </li>
-        </ul>
-      </div>
-    </div>
-  );
-};
+type SortColumn = 'ID' | 'Type' | 'Channel' | 'Note';
 
 const MessagesTable: React.FunctionComponent<IMessagesTableProps> = ({
-  messages: tableData,
+  messages,
   selectedDevice,
   filter,
   selectedIds,
   onToggleSelection,
   onRowDoubleClick,
 }) => {
-  console.log(selectedDevice);
-  if (selectedDevice) {
-    tableData = tableData.filter(
-      (message) => message.DeviceID === selectedDevice
-    );
-  }
+  // Filter messages
+  const filteredData = useMemo(() => {
+    let data = messages;
 
-  if (filter == MessageType.NoteOn) {
-    tableData = tableData.filter(
-      (message) => message.Type === MessageType.NoteOn
-    );
-  }
+    if (selectedDevice) {
+      data = data.filter((msg) => msg.DeviceID === selectedDevice);
+    }
 
-  if (filter == MessageType.NoteOff) {
-    tableData = tableData.filter(
-      (message) => message.Type === MessageType.NoteOff
-    );
-  }
+    if (filter && filter !== 'all') {
+      data = data.filter((msg) => msg.Type === filter);
+    }
 
-  if (filter == MessageType.ControlChange) {
-    tableData = tableData.filter(
-      (message) => message.Type === MessageType.ControlChange
-    );
-  }
+    return data;
+  }, [messages, selectedDevice, filter]);
 
-  if (filter == MessageType.ProgramChange) {
-    tableData = tableData.filter(
-      (message) => message.Type === MessageType.ProgramChange
-    );
-  }
-
-  if (filter == MessageType.PitchBend) {
-    tableData = tableData.filter(
-      (message) => message.Type === MessageType.PitchBend
-    );
-  }
-
-  if (filter == MessageType.Aftertouch) {
-    tableData = tableData.filter(
-      (message) => message.Type === MessageType.Aftertouch
-    );
-  }
-
-  if (filter == MessageType.SysEx) {
-    tableData = tableData.filter(
-      (message) => message.Type === MessageType.SysEx
-    );
-  }
+  // Sort messages
+  const { sortedData, sortState, toggleSort } = useTableSort<SortColumn, MIDIMessage>(
+    filteredData,
+    'ID',
+    'desc'
+  );
 
   return (
-    <Container>
-      <div className='relative w-full'>
-        {/* TODO: implement dynamic filters */}
-        {/* <div className='z-10 bg-base-100'>
-          <Filters />
-          <div className='divider before:bg-slate-800 after:bg-slate-800'></div>
-        </div> */}
-        <div className='pr-4 flex-none overflow-hidden lg:overflow-auto max-h-96'>
-          <table className='table px-8'>
-            <thead>
-              <tr>
-                <th className="w-4">
-                  <label></label>
-                </th>
-                <th scope='col' className='py-3 px-6'>
-                  ID
-                </th>
-                <th scope='col' className='py-3 px-6'>
-                  Type
-                </th>
-                <th scope='col' className='py-3 px-6'>
-                  Channel
-                </th>
-                <th scope='col' className='py-3 px-6'>
-                  Data
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {tableData.map((row) => {
-                const isSelected = selectedIds.includes(row.ID);
-                return (
-                  <tr
-                    key={row.ID}
-                    className={`cursor-pointer transition-colors ${
-                      isSelected
-                        ? 'bg-blue-600/40 hover:bg-blue-600/50'
-                        : 'hover:bg-base-300'
-                    }`}
-                    style={isSelected ? { background: 'rgba(59, 130, 246, 0.35)' } : {}}
-                    onClick={() => onToggleSelection(row.ID)}
-                    onDoubleClick={() => onRowDoubleClick?.(row)}
-                  >
-                    <th>
-                      <label>
-                        <CircleFill className={ColorsByNoteType[row.Type]} />
-                      </label>
-                    </th>
-                    <td className='py-4 px-6'>{row.ID}</td>
-                    <td className='py-4 px-6'>{row.Type}</td>
-                    <td className='py-4 px-6'>{row.Channel}</td>
-                    <td className='py-4 px-6'>{row.Note}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+    <div className="flex-1 overflow-hidden">
+      <div className="h-full overflow-auto">
+        <table className="w-full">
+          <thead className="sticky top-0 bg-base-100 z-10">
+            <tr className="border-b border-subtle">
+              <th className="table-header-cell w-8"></th>
+              <SortableHeader
+                label="ID"
+                column="ID"
+                currentColumn={sortState.column}
+                direction={sortState.direction}
+                onSort={(col) => toggleSort(col as SortColumn)}
+                className="w-20"
+              />
+              <SortableHeader
+                label="Type"
+                column="Type"
+                currentColumn={sortState.column}
+                direction={sortState.direction}
+                onSort={(col) => toggleSort(col as SortColumn)}
+              />
+              <SortableHeader
+                label="Channel"
+                column="Channel"
+                currentColumn={sortState.column}
+                direction={sortState.direction}
+                onSort={(col) => toggleSort(col as SortColumn)}
+                className="w-24"
+              />
+              <SortableHeader
+                label="Data"
+                column="Note"
+                currentColumn={sortState.column}
+                direction={sortState.direction}
+                onSort={(col) => toggleSort(col as SortColumn)}
+              />
+            </tr>
+          </thead>
+          <tbody>
+            {sortedData.map((row) => {
+              const isSelected = selectedIds.includes(row.ID);
+              return (
+                <tr
+                  key={row.ID}
+                  className={`table-row-tight cursor-pointer ${
+                    isSelected ? 'table-row-selected' : ''
+                  }`}
+                  onClick={() => onToggleSelection(row.ID)}
+                  onDoubleClick={() => onRowDoubleClick?.(row)}
+                >
+                  <td className="table-cell w-8">
+                    <span className={`status-dot ${ColorsByNoteType[row.Type]}`} />
+                  </td>
+                  <td className="table-cell text-base-content/60 font-mono text-xs">
+                    {row.ID}
+                  </td>
+                  <td className="table-cell">{row.Type}</td>
+                  <td className="table-cell text-base-content/80">{row.Channel}</td>
+                  <td className="table-cell font-mono">{row.Note}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+        {sortedData.length === 0 && (
+          <div className="flex items-center justify-center h-32 text-base-content/50 text-sm">
+            No messages to display
+          </div>
+        )}
       </div>
-    </Container>
+    </div>
   );
 };
 

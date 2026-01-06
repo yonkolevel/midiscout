@@ -9,3 +9,96 @@
     overflow: hidden;
   }
 }
+
+@layer components {
+  /* Tree sidebar styles */
+  .tree-section-header {
+    @apply flex items-center gap-2 px-3 py-2 text-xs font-semibold uppercase tracking-wider text-base-content/60 cursor-pointer hover:bg-subtle select-none;
+  }
+
+  .tree-node {
+    @apply flex items-center gap-2 px-3 py-1.5 text-sm cursor-pointer hover:bg-subtle transition-colors;
+  }
+
+  .tree-node-selected {
+    @apply bg-secondary/20 border-l-2 border-secondary;
+  }
+
+  .tree-node-icon {
+    @apply w-4 h-4 flex-shrink-0;
+  }
+
+  /* Tab/pill filter styles */
+  .tab-container {
+    @apply flex items-center gap-1 bg-base-200 rounded-lg p-1;
+  }
+
+  .tab-pill {
+    @apply px-3 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer select-none;
+  }
+
+  .tab-pill-inactive {
+    @apply text-base-content/70 hover:bg-base-300 hover:text-base-content;
+  }
+
+  .tab-pill-active {
+    @apply bg-primary text-primary-content;
+  }
+
+  /* Panel styles */
+  .panel-border {
+    @apply border-t border-subtle;
+  }
+
+  .panel-header {
+    @apply flex items-center justify-between px-4 py-2 border-b border-subtle bg-base-200;
+  }
+
+  /* Table styles */
+  .table-row-tight {
+    @apply border-b border-subtle hover:bg-subtle transition-colors;
+  }
+
+  .table-row-selected {
+    @apply bg-secondary/15 border-l-2 border-secondary;
+  }
+
+  .table-header-cell {
+    @apply px-3 py-2 text-xs font-semibold uppercase tracking-wider text-base-content/60 cursor-pointer hover:text-base-content select-none;
+  }
+
+  .table-cell {
+    @apply px-3 py-2 text-sm;
+  }
+
+  /* Status dot */
+  .status-dot {
+    @apply w-1.5 h-1.5 rounded-full flex-shrink-0;
+  }
+
+  .status-dot-lg {
+    @apply w-2 h-2 rounded-full flex-shrink-0;
+  }
+
+  /* Toolbar styles */
+  .toolbar-btn {
+    @apply w-10 h-10 flex items-center justify-center rounded-md hover:bg-subtle transition-colors;
+  }
+
+  .toolbar-btn-active {
+    @apply bg-primary/20 text-primary;
+  }
+
+  .toolbar-divider {
+    @apply w-px h-6 bg-subtle mx-1;
+  }
+
+  /* Resize handle */
+  .resize-handle {
+    @apply h-1 cursor-ns-resize hover:bg-primary/30 transition-colors;
+  }
+
+  .resize-handle:hover::after {
+    @apply bg-primary;
+  }
+}

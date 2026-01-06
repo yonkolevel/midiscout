@@ -5,76 +5,48 @@ interface Props {
   onFilterChange?: (filter: Filter) => void;
 }
 
-
 type FilterOption = {
   label: string;
+  shortLabel?: string;
   value: Filter;
 };
 
 const filters: FilterOption[] = [
-  {
-    label: 'All',
-    value: 'all',
-  },
-  {
-    label: 'Note On',
-    value: MessageType.NoteOn,
-  },
-  {
-    label: 'Note Off',
-    value: MessageType.NoteOff,
-  },
-  {
-    label: 'Control Change',
-    value: MessageType.ControlChange,
-  },
-  {
-    label: 'Program Change',
-    value: MessageType.ProgramChange,
-  },
-  {
-    label: 'Pitch Bend',
-    value: MessageType.PitchBend,
-  },
-  {
-    label: 'Aftertouch',
-    value: MessageType.Aftertouch,
-  },
-  {
-    label: 'Sysex',
-    value: MessageType.SysEx,
-  },
+  { label: 'All', value: 'all' },
+  { label: 'Note On', shortLabel: 'On', value: MessageType.NoteOn },
+  { label: 'Note Off', shortLabel: 'Off', value: MessageType.NoteOff },
+  { label: 'Control Change', shortLabel: 'CC', value: MessageType.ControlChange },
+  { label: 'Program Change', shortLabel: 'PC', value: MessageType.ProgramChange },
+  { label: 'Pitch Bend', shortLabel: 'Pitch', value: MessageType.PitchBend },
+  { label: 'Aftertouch', shortLabel: 'AT', value: MessageType.Aftertouch },
+  { label: 'Sysex', value: MessageType.SysEx },
 ];
 
-const buttonClassName = (currentFilter: Filter, option: FilterOption) => {
-  return `btn  btn-sm ${
-    currentFilter === option.value ? 'btn-active' : 'btn-ghost'
-  }`;
-};
-
-const FiltersBar: React.FunctionComponent<Props> = ({
-  onFilterChange,
-}) => {
+const FiltersBar: React.FunctionComponent<Props> = ({ onFilterChange }) => {
   const [filter, setFilter] = React.useState<Filter>('all');
 
+  const handleFilterClick = (option: FilterOption) => {
+    setFilter(option.value);
+    onFilterChange?.(option.value);
+  };
+
   return (
-    <div className='flex justify-between items-center p-4  overflow-hidden lg:overflow-auto'>
-      {filters.map((option) => {
-        return (
+    <div className="px-4 py-2 border-b border-subtle">
+      <div className="tab-container">
+        {filters.map((option) => (
           <button
             key={option.label}
-            className={buttonClassName(filter, option)}
-            onClick={() => {
-              setFilter(option.value);
-              if (onFilterChange) {
-                onFilterChange(option.value);
-              }
-            }}
+            className={`tab-pill ${
+              filter === option.value ? 'tab-pill-active' : 'tab-pill-inactive'
+            }`}
+            onClick={() => handleFilterClick(option)}
+            title={option.label}
           >
-            {option.label}
+            <span className="hidden sm:inline">{option.label}</span>
+            <span className="sm:hidden">{option.shortLabel || option.label}</span>
           </button>
-        );
-      })}
+        ))}
+      </div>
     </div>
   );
 };

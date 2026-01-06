@@ -1,23 +1,26 @@
-import { useCallback, useEffect, useState, useMemo } from 'react';
+import { useCallback, useEffect, useState, useMemo, useRef } from 'react';
 import './App.css';
 import FiltersBar from './components/FiltersBar';
 import SideNav from './components/SideNav';
 import MessagesTable from './components/MessagesTable';
 import Toolbar from './components/Toolbar';
+import DetailPanel from './components/DetailPanel';
 import { EventsEmit, EventsOff, EventsOn } from '../wailsjs/runtime';
-import { Filter, MIDIDevice, MIDIMessage, MessageType } from './types';
+import { Filter, MIDIDevice, MIDIMessage } from './types';
 import FeedbackModal from './components/FeedbackModal';
-import MessageDetailModal from './components/MessageDetailModal';
 import posthog from 'posthog-js';
 import { useSelection } from './hooks/useSelection';
+import { useLocalStorage } from './hooks/useLocalStorage';
 
 function App() {
   const [midiDevices, setMIDIDevices] = useState<MIDIDevice[]>([]);
   const [midiMessages, setMidiMessages] = useState<MIDIMessage[]>([]);
   const [selectedDevice, setSelectedDevice] = useState<string>();
   const [filter, setFilter] = useState<Filter>();
-  const [listenToMidiMessages, setListenToMidiMessages] = useState(true);
   const [detailMessage, setDetailMessage] = useState<MIDIMessage | null>(null);
+  const [detailPanelHeight, setDetailPanelHeight] = useLocalStorage('midiscout-detail-height', 280);
+  const [favorites, setFavorites] = useLocalStorage<string[]>('midiscout-favorites', []);
+  const [sidebarCollapsed, setSidebarCollapsed] = useLocalStorage('midiscout-sidebar-collapsed', false);
   const selection = useSelection();
 
   const visibleMessages = useMemo(() => {
@@ -48,15 +51,15 @@ function App() {
     setMidiMessages((messages) => [...messages, message]);
   }, []);
 
+  const eventsRegistered = useRef(false);
+
   useEffect(() => {
+    // Only register once to avoid missing events during React Strict Mode remount
+    if (eventsRegistered.current) return;
+    eventsRegistered.current = true;
+
     EventsOn('connected_devices', updateMIDIDevices);
-
     EventsOn('midi_message', updateMessage);
-
-    return () => {
-      EventsOff('connected_devices');
-      EventsOff('midi_message');
-    };
   }, [updateMIDIDevices, updateMessage]);
 
   useEffect(() => {
@@ -77,6 +80,18 @@ function App() {
     selection.clearSelection();
   }, [selection]);
 
+  const handleToggleFavorite = useCallback((deviceId: string) => {
+    setFavorites((prev) =>
+      prev.includes(deviceId)
+        ? prev.filter((id) => id !== deviceId)
+        : [...prev, deviceId]
+    );
+  }, [setFavorites]);
+
+  const handleRowDoubleClick = useCallback((message: MIDIMessage) => {
+    setDetailMessage(message);
+  }, []);
+
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key === 'a') {
@@ -85,6 +100,7 @@ function App() {
       }
       if (e.key === 'Escape') {
         selection.clearSelection();
+        setDetailMessage(null);
       }
       if ((e.key === 'Delete' || e.key === 'Backspace') && selection.hasSelection) {
         e.preventDefault();
@@ -105,56 +121,76 @@ function App() {
   }, [visibleMessages, selection, handleDeleteSelected, midiMessages]);
 
   return (
-    <div id='App' className='h-screen'>
-      <div className='grid grid-cols-4 h-screen'>
-        <div className='col-span-1 bg-base-300 m-w-96 p-2 border-r border-slate-800	'>
+    <div id="App" className="h-screen bg-base-100">
+      <div className="grid grid-cols-[auto_1fr] h-screen">
+        {/* Sidebar */}
+        <aside className={`transition-all duration-200 ${sidebarCollapsed ? 'w-12' : 'w-60'}`}>
           <SideNav
-            items={midiDevices.map((d) => ({ id: d.DeviceID, name: d.Name }))}
-            onSelectedDeviceChange={(device) => setSelectedDevice(device)}
+            devices={midiDevices.map((d) => ({
+              id: d.DeviceID,
+              name: d.Name,
+              isConnected: true,
+            }))}
+            favorites={favorites}
+            selectedDevice={selectedDevice}
+            isCollapsed={sidebarCollapsed}
+            onSelectedDeviceChange={setSelectedDevice}
+            onToggleFavorite={handleToggleFavorite}
+            onToggleCollapse={() => setSidebarCollapsed(!sidebarCollapsed)}
           />
-        </div>
-        <div className='col-span-3 h-screen flex flex-col justify-between'>
-          <div>
-            <Toolbar
-              onTogglePlay={(value: boolean) => {
-                const event = value == false ? 'stop_listen' : 'start_listen';
-                EventsEmit(event);
-              }}
-              onClearMessages={() => {
-                EventsEmit('clear_messages');
-                setMidiMessages([]);
-                selection.clearSelection();
-              }}
-              onDeleteSelected={handleDeleteSelected}
-              hasSelection={selection.hasSelection}
-              selectionCount={selection.selectedIds.length}
+        </aside>
+
+        {/* Main Content */}
+        <main className="flex flex-col h-screen overflow-hidden">
+          <Toolbar
+            onTogglePlay={(isPlaying: boolean) => {
+              const event = isPlaying ? 'start_listen' : 'stop_listen';
+              EventsEmit(event);
+            }}
+            onClearMessages={() => {
+              EventsEmit('clear_messages');
+              setMidiMessages([]);
+              selection.clearSelection();
+              setDetailMessage(null);
+            }}
+            onDeleteSelected={handleDeleteSelected}
+            hasSelection={selection.hasSelection}
+            selectionCount={selection.selectedIds.length}
+            connectedDevices={midiDevices.length}
+            totalDevices={midiDevices.length}
+          />
+
+          <FiltersBar onFilterChange={setFilter} />
+
+          <MessagesTable
+            messages={midiMessages}
+            selectedDevice={selectedDevice}
+            filter={filter}
+            selectedIds={selection.selectedIds}
+            onToggleSelection={selection.toggleSelection}
+            onRowDoubleClick={handleRowDoubleClick}
+          />
+
+          {/* Detail Panel */}
+          {detailMessage && (
+            <DetailPanel
+              message={detailMessage}
+              height={detailPanelHeight}
+              onHeightChange={setDetailPanelHeight}
+              onClose={() => setDetailMessage(null)}
             />
-            <FiltersBar
-              onFilterChange={(f) => {
-                setFilter(f);
-              }}
-            />
-            <div className='flex-grow'>
-              <MessagesTable
-                messages={midiMessages}
-                selectedDevice={selectedDevice}
-                filter={filter}
-                selectedIds={selection.selectedIds}
-                onToggleSelection={selection.toggleSelection}
-                onRowDoubleClick={setDetailMessage}
-              />
+          )}
+
+          {/* Footer */}
+          <div className="px-4 py-2 border-t border-subtle bg-base-200 flex-shrink-0">
+            <div className="text-xs text-base-content/60">
+              {midiMessages.length} messages received
             </div>
           </div>
-          <div className='px-4 py-2 bg-base-300 justify-self-end	'>
-            <div className='text-xs'>{midiMessages.length} Received</div>
-          </div>
-        </div>
+        </main>
       </div>
+
       <FeedbackModal />
-      <MessageDetailModal
-        message={detailMessage}
-        onClose={() => setDetailMessage(null)}
-      />
     </div>
   );
 }

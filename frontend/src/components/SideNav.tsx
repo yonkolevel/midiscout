@@ -1,74 +1,208 @@
 import * as React from 'react';
+import { useMemo } from 'react';
 import EllipsisMessage from './icons/EllipsisMessage';
-import PianoKeys from './icons/PianoKeys';
+import TreeSection from './sidebar/TreeSection';
+import DeviceTreeNode from './sidebar/DeviceTreeNode';
 
-type Item = {
+export type Device = {
   name: string;
-  icon?: string;
   id: string;
+  isConnected?: boolean;
 };
 
 interface SideNavProps {
-  items: Item[];
-  onSelectedDeviceChange?: (device: string) => void;
+  devices: Device[];
+  favorites: string[];
+  selectedDevice?: string;
+  isCollapsed: boolean;
+  onSelectedDeviceChange?: (device: string | undefined) => void;
+  onToggleFavorite?: (deviceId: string) => void;
+  onToggleCollapse?: () => void;
 }
 
+const StarIcon = () => (
+  <svg width={14} height={14} viewBox="0 0 24 24" fill="currentColor">
+    <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+  </svg>
+);
+
+const PlugIcon = () => (
+  <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+    <path d="M12 2v6M8 2v4M16 2v4" />
+    <rect x="6" y="8" width="12" height="8" rx="2" />
+    <path d="M12 16v6" />
+  </svg>
+);
+
+const CollapseIcon: React.FC<{ collapsed: boolean }> = ({ collapsed }) => (
+  <svg
+    width={16}
+    height={16}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth={2}
+    className={`transition-transform ${collapsed ? 'rotate-180' : ''}`}
+  >
+    <path d="M11 17l-5-5 5-5M18 17l-5-5 5-5" />
+  </svg>
+);
+
 const SideNav: React.FunctionComponent<SideNavProps> = ({
-  items,
+  devices,
+  favorites,
+  selectedDevice,
+  isCollapsed,
   onSelectedDeviceChange,
+  onToggleFavorite,
+  onToggleCollapse,
 }) => {
-  const [selectedDevice, setSelectedDevice] = React.useState<
-    string | undefined
-  >();
+  const favoriteDevices = useMemo(
+    () => devices.filter((d) => favorites.includes(d.id)),
+    [devices, favorites]
+  );
 
-  return (
-    <div className='flex flex-col justify-between h-screen'>
-      <ul className='menu h-screen bg-base-300 [&_li>*]:rounded-none'>
-        {items.map((item) => {
-          const isSelected = item.id === selectedDevice;
+  const handleDeviceClick = (deviceId: string) => {
+    if (selectedDevice === deviceId) {
+      onSelectedDeviceChange?.(undefined);
+    } else {
+      onSelectedDeviceChange?.(deviceId);
+    }
+  };
 
-          return (
-            <li
-              key={item.id}
-              className={`
-          flex
+  const handleToggleFavorite = (deviceId: string) => {
+    onToggleFavorite?.(deviceId);
+  };
 
-          ${isSelected && 'bg-orange'}`}
-            >
-              <a
-                onClick={() => {
-                  if (selectedDevice === item.id) {
-                    setSelectedDevice(undefined);
-                    if (onSelectedDeviceChange) {
-                      onSelectedDeviceChange('');
-                    }
-                    return;
-                  }
-
-                  setSelectedDevice(item.id);
-                  if (onSelectedDeviceChange) {
-                    onSelectedDeviceChange(item.id);
-                  }
-                }}
-                className='text-xs'
-              >
-                <PianoKeys
-                  className={`${isSelected ? 'text-success' : 'text-primary'}`}
-                />
-                {item.name}
-              </a>
-            </li>
-          );
-        })}
-      </ul>
-      <div className='p-4'>
+  // Collapsed view
+  if (isCollapsed) {
+    return (
+      <div className="flex flex-col h-full bg-base-300 border-r border-subtle w-12">
+        {/* Expand button */}
         <button
-          className='btn btn-ghost text-xs'
-          // @ts-ignore
-          onClick={() => document.getElementById('my_modal_5').showModal()}
+          className="p-3 hover:bg-subtle transition-colors"
+          onClick={onToggleCollapse}
+          title="Expand sidebar"
+        >
+          <CollapseIcon collapsed={true} />
+        </button>
+
+        {/* Collapsed device indicators */}
+        <div className="flex-1 flex flex-col items-center py-2 gap-1">
+          {devices.slice(0, 5).map((device) => (
+            <button
+              key={device.id}
+              className={`w-8 h-8 rounded flex items-center justify-center transition-colors ${
+                selectedDevice === device.id
+                  ? 'bg-secondary/20 text-secondary'
+                  : 'hover:bg-subtle text-base-content/60'
+              }`}
+              onClick={() => handleDeviceClick(device.id)}
+              title={device.name}
+            >
+              <span className={`status-dot-lg ${device.isConnected ? 'bg-success' : 'bg-error'}`} />
+            </button>
+          ))}
+          {devices.length > 5 && (
+            <span className="text-xxs text-base-content/40">+{devices.length - 5}</span>
+          )}
+        </div>
+
+        {/* Collapsed footer */}
+        <div className="p-2 border-t border-subtle">
+          <button
+            className="w-8 h-8 flex items-center justify-center text-base-content/60 hover:text-base-content hover:bg-subtle rounded transition-colors"
+            onClick={() => {
+              const modal = document.getElementById('my_modal_5') as HTMLDialogElement;
+              modal?.showModal();
+            }}
+            title="Share feedback"
+          >
+            <EllipsisMessage />
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  // Expanded view
+  return (
+    <div className="flex flex-col h-full bg-base-300 border-r border-subtle">
+      {/* Header with collapse button */}
+      <div className="flex items-center justify-between px-3 py-2 border-b border-subtle">
+        <span className="text-xs font-semibold text-base-content/60 uppercase tracking-wider">
+          Devices
+        </span>
+        <button
+          className="p-1 hover:bg-subtle rounded transition-colors"
+          onClick={onToggleCollapse}
+          title="Collapse sidebar"
+        >
+          <CollapseIcon collapsed={false} />
+        </button>
+      </div>
+
+      <div className="flex-1 overflow-y-auto py-2">
+        {/* Favorites Section */}
+        {favoriteDevices.length > 0 && (
+          <TreeSection
+            title="Favorites"
+            icon={<StarIcon />}
+            count={favoriteDevices.length}
+          >
+            {favoriteDevices.map((device) => (
+              <DeviceTreeNode
+                key={device.id}
+                name={device.name}
+                id={device.id}
+                isSelected={selectedDevice === device.id}
+                isFavorite={true}
+                isConnected={device.isConnected ?? true}
+                onClick={() => handleDeviceClick(device.id)}
+                onToggleFavorite={() => handleToggleFavorite(device.id)}
+              />
+            ))}
+          </TreeSection>
+        )}
+
+        {/* All Devices Section */}
+        <TreeSection
+          title="All Devices"
+          icon={<PlugIcon />}
+          count={devices.length}
+        >
+          {devices.length === 0 ? (
+            <div className="px-3 py-4 text-xs text-base-content/50">
+              No MIDI devices connected
+            </div>
+          ) : (
+            devices.map((device) => (
+              <DeviceTreeNode
+                key={device.id}
+                name={device.name}
+                id={device.id}
+                isSelected={selectedDevice === device.id}
+                isFavorite={favorites.includes(device.id)}
+                isConnected={device.isConnected ?? true}
+                onClick={() => handleDeviceClick(device.id)}
+                onToggleFavorite={() => handleToggleFavorite(device.id)}
+              />
+            ))
+          )}
+        </TreeSection>
+      </div>
+
+      {/* Footer */}
+      <div className="p-3 border-t border-subtle">
+        <button
+          className="flex items-center gap-2 w-full px-3 py-2 text-xs text-base-content/60 hover:text-base-content hover:bg-subtle rounded-md transition-colors"
+          onClick={() => {
+            const modal = document.getElementById('my_modal_5') as HTMLDialogElement;
+            modal?.showModal();
+          }}
         >
           <EllipsisMessage />
-          Share your feedback
+          Share feedback
         </button>
       </div>
     </div>
