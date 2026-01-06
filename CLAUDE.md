@@ -21,6 +21,9 @@ wails build -platform windows/amd64             # Windows
 npm install          # Install dependencies
 npm run dev          # Vite dev server
 npm run build        # TypeScript check + production build
+
+# Go backend only
+go build ./...       # Check Go compilation
 ```
 
 ## Architecture
@@ -30,36 +33,51 @@ MIDIScout is a Wails v2 desktop app with Go backend and React frontend communica
 ### Backend (Go)
 
 - **main.go** - Entry point, Wails app initialization, menu setup
-- **app.go** - App struct with lifecycle methods (startup/shutdown), Wails context binding
+- **app.go** - App struct with lifecycle methods (startup/shutdown), Wails context binding, export functions
 - **devices/** - Core MIDI logic:
-  - `midi.go` - Scout struct: device watching (500ms polling), MIDI message listeners
+  - `midi.go` - Scout struct: device watching (500ms polling), MIDI message listeners for all message types
   - `store.go` - MidiDataStore: thread-safe message storage with RWMutex
-  - `devices.go` - MIDIDevice model
+  - `devices.go` - MIDIDevice and MIDIMessage models
 
 ### Frontend (React/TypeScript)
 
 - **src/App.tsx** - Root component, state management, Wails event subscriptions
-- **src/components/** - SideNav (device list), Toolbar (play/pause/clear), FiltersBar, MessagesTable
-- **src/types.ts** - TypeScript type definitions
+- **src/components/** - SideNav (collapsible device tree), Toolbar (play/pause/clear/export), FiltersBar, MessagesTable, DetailPanel
+- **src/types.ts** - TypeScript types including all MIDI message types
+- **src/utils/midiNames.ts** - MIDI note/CC name mappings and formatting utilities
+
+### Frontend-Backend Bindings
+
+Wails generates TypeScript bindings in `frontend/wailsjs/`:
+- `go/main/App.js` - Auto-generated bindings for Go methods (ExportMessagesJSON, ExportMessagesCSV, etc.)
+- `runtime/` - Wails runtime APIs (EventsOn, EventsEmit, SaveFileDialog, etc.)
 
 ### Communication
 
 Backend emits events to frontend:
-- `"connected_devices"` - Device topology changes
+- `"connected_devices"` - Device topology changes (map of device names)
 - `"midi_message"` - Real-time MIDI messages
 
 Frontend emits events to backend:
 - `"start_listen"` / `"stop_listen"` - Control message capture
 - `"clear_messages"` - Clear message store
+- `"delete_messages"` - Delete specific messages by ID
 
 ### Data Flow
 
 MIDI Device → Scout (listener) → MidiDataStore → EventsEmit("midi_message") → React state → MessagesTable
 
+### MIDI Message Types Supported
+
+Channel Voice: NoteOn, NoteOff, ControlChange, ProgramChange, Aftertouch (poly), ChannelPressure, PitchBend
+System: SysEx, SongPosition, SongSelect, TuneRequest, QuarterFrame (MTC), TimingClock, Start, Continue, Stop, Reset
+
+Note: Active Sensing is disabled by default (too noisy). Enable via `midi.UseActiveSense()` in midi.go if needed.
+
 ## Key Dependencies
 
-- **Wails v2.8.0** - Desktop framework (embeds frontend in Go binary)
-- **gitlab.com/gomidi/midi/v2** - MIDI device interface (rtmididrv)
+- **Wails v2** - Desktop framework (embeds frontend in Go binary)
+- **gitlab.com/gomidi/midi/v2** - MIDI device interface (rtmididrv driver)
 - **React 18 + TypeScript** - Frontend UI
 - **Tailwind CSS + DaisyUI** - Styling with custom "scout" theme
 
