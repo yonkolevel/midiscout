@@ -1,7 +1,7 @@
 package main
 
 import (
-	"changeme/devices"
+	"midiscout/devices"
 	"context"
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
