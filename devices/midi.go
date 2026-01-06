@@ -19,25 +19,43 @@ type MidiDevicer interface {
 	Stop()
 }
 
+// Channel Voice Messages
 const (
 	NoteOn          = "NoteOn"
 	NoteOff         = "NoteOff"
-	ProgramChange   = "ProgramChange"
 	ControlChange   = "ControlChange"
-	Aftertouch      = "Aftertouch"
+	ProgramChange   = "ProgramChange"
+	Aftertouch      = "Aftertouch"      // Polyphonic Key Pressure
+	ChannelPressure = "ChannelPressure" // Channel Aftertouch
 	PitchBend       = "PitchBend"
-	ChannelPressure = "ChannelPressure"
-	SysEx           = "SysEx"
-) // MIDI message types
+)
 
+// System Messages
+const (
+	SysEx         = "SysEx"
+	SongPosition  = "SongPosition"
+	SongSelect    = "SongSelect"
+	TuneRequest   = "TuneRequest"
+	TimingClock   = "TimingClock"
+	Start         = "Start"
+	Continue      = "Continue"
+	Stop          = "Stop"
+	ActiveSensing = "ActiveSensing"
+	Reset         = "Reset"
+	QuarterFrame  = "QuarterFrame" // MTC Quarter Frame
+)
+
+// MIDIMessage represents a captured MIDI message with all relevant data
 type MIDIMessage struct {
-	Type     string
-	Channel  int
-	DeviceID string
-	Note     int
-	Velocity int
-	ID       int
-	Data     []byte
+	Type      string  `json:"Type"`
+	Channel   int     `json:"Channel"`   // 1-16 for channel messages, 0 for system messages
+	DeviceID  string  `json:"DeviceID"`  // Input port name
+	Note      int     `json:"Note"`      // Note number, CC number, program number, etc.
+	Velocity  int     `json:"Velocity"`  // Velocity, CC value, pressure, etc.
+	ID        int     `json:"ID"`        // Sequential message ID
+	Data      []byte  `json:"Data"`      // Raw data for SysEx
+	Value     int     `json:"Value"`     // Generic value field (pitch bend, song position, etc.)
+	Timestamp int32   `json:"Timestamp"` // Timestamp in milliseconds
 }
 
 // type noteEventFunc func(p *reader.Position, channel, key, vel uint8)
@@ -116,31 +134,67 @@ func (s *Scout) Start(ctx context.Context) error {
 					var ch, key, vel, pressure uint8
 					var relative int16
 					var absolute uint16
+					var spp uint16
+					var songNum uint8
+					var mtc uint8
 
 					messageID = messageID + 1
+					deviceID := in.String()
+
+					var midiMsg MIDIMessage
 
 					switch {
-					case msg.GetSysEx(&bt):
-						fmt.Printf("got sysex: % X\n", bt)
+					// Channel Voice Messages
 					case msg.GetNoteStart(&ch, &key, &vel):
-						s.DataStore.AddMessage(MIDIMessage{Type: NoteOn, Channel: int(ch), DeviceID: in.String(), Note: int(key), Velocity: int(vel), ID: messageID})
-						runtime.EventsEmit(s.ctx, "midi_message", &MIDIMessage{Type: NoteOn, Channel: int(ch), DeviceID: in.String(), Note: int(key), Velocity: int(vel), ID: messageID})
+						midiMsg = MIDIMessage{Type: NoteOn, Channel: int(ch) + 1, DeviceID: deviceID, Note: int(key), Velocity: int(vel), ID: messageID, Timestamp: timestampms}
 					case msg.GetNoteEnd(&ch, &key):
-						s.DataStore.AddMessage(MIDIMessage{Type: NoteOff, Channel: int(ch), DeviceID: in.String(), Note: int(key), Velocity: int(vel), ID: messageID})
-						runtime.EventsEmit(s.ctx, "midi_message", &MIDIMessage{Type: NoteOff, Channel: int(ch), DeviceID: in.String(), Note: int(key), Velocity: int(vel), ID: messageID})
+						midiMsg = MIDIMessage{Type: NoteOff, Channel: int(ch) + 1, DeviceID: deviceID, Note: int(key), Velocity: 0, ID: messageID, Timestamp: timestampms}
 					case msg.GetControlChange(&ch, &key, &vel):
-						s.DataStore.AddMessage(MIDIMessage{Type: ControlChange, Channel: int(ch), DeviceID: in.String(), Note: int(key), Velocity: int(vel), ID: messageID})
+						midiMsg = MIDIMessage{Type: ControlChange, Channel: int(ch) + 1, DeviceID: deviceID, Note: int(key), Velocity: int(vel), ID: messageID, Timestamp: timestampms}
 					case msg.GetProgramChange(&ch, &key):
-						s.DataStore.AddMessage(MIDIMessage{Type: ProgramChange, Channel: int(ch), DeviceID: in.String(), Note: int(key), Velocity: int(vel), ID: messageID})
+						midiMsg = MIDIMessage{Type: ProgramChange, Channel: int(ch) + 1, DeviceID: deviceID, Note: int(key), Velocity: 0, ID: messageID, Timestamp: timestampms}
+					case msg.GetPolyAfterTouch(&ch, &key, &pressure):
+						midiMsg = MIDIMessage{Type: Aftertouch, Channel: int(ch) + 1, DeviceID: deviceID, Note: int(key), Velocity: int(pressure), ID: messageID, Timestamp: timestampms}
 					case msg.GetAfterTouch(&ch, &pressure):
-						s.DataStore.AddMessage(MIDIMessage{Type: Aftertouch, Channel: int(ch), DeviceID: in.String(), Note: int(key), Velocity: int(vel), ID: messageID})
+						midiMsg = MIDIMessage{Type: ChannelPressure, Channel: int(ch) + 1, DeviceID: deviceID, Note: 0, Velocity: int(pressure), ID: messageID, Timestamp: timestampms}
 					case msg.GetPitchBend(&ch, &relative, &absolute):
-						s.DataStore.AddMessage(MIDIMessage{Type: PitchBend, Channel: int(ch), DeviceID: in.String(), Note: int(key), Velocity: int(vel), ID: messageID})
+						midiMsg = MIDIMessage{Type: PitchBend, Channel: int(ch) + 1, DeviceID: deviceID, Note: 0, Velocity: 0, Value: int(absolute), ID: messageID, Timestamp: timestampms}
+
+					// System Exclusive
 					case msg.GetSysEx(&bt):
-						s.DataStore.AddMessage(MIDIMessage{Type: SysEx, Channel: int(ch), DeviceID: in.String(), Note: int(key), Velocity: int(vel), ID: messageID, Data: bt})
+						midiMsg = MIDIMessage{Type: SysEx, Channel: 0, DeviceID: deviceID, Note: 0, Velocity: 0, ID: messageID, Data: bt, Timestamp: timestampms}
+
+					// System Common Messages
+					case msg.GetSPP(&spp):
+						midiMsg = MIDIMessage{Type: SongPosition, Channel: 0, DeviceID: deviceID, Note: 0, Velocity: 0, Value: int(spp), ID: messageID, Timestamp: timestampms}
+					case msg.GetSongSelect(&songNum):
+						midiMsg = MIDIMessage{Type: SongSelect, Channel: 0, DeviceID: deviceID, Note: int(songNum), Velocity: 0, ID: messageID, Timestamp: timestampms}
+					case msg.GetMTC(&mtc):
+						midiMsg = MIDIMessage{Type: QuarterFrame, Channel: 0, DeviceID: deviceID, Note: 0, Velocity: 0, Value: int(mtc), ID: messageID, Timestamp: timestampms}
+					case msg.Is(midi.TuneMsg):
+						midiMsg = MIDIMessage{Type: TuneRequest, Channel: 0, DeviceID: deviceID, Note: 0, Velocity: 0, ID: messageID, Timestamp: timestampms}
+
+					// System Real-Time Messages
+					case msg.Is(midi.TimingClockMsg):
+						midiMsg = MIDIMessage{Type: TimingClock, Channel: 0, DeviceID: deviceID, Note: 0, Velocity: 0, ID: messageID, Timestamp: timestampms}
+					case msg.Is(midi.StartMsg):
+						midiMsg = MIDIMessage{Type: Start, Channel: 0, DeviceID: deviceID, Note: 0, Velocity: 0, ID: messageID, Timestamp: timestampms}
+					case msg.Is(midi.ContinueMsg):
+						midiMsg = MIDIMessage{Type: Continue, Channel: 0, DeviceID: deviceID, Note: 0, Velocity: 0, ID: messageID, Timestamp: timestampms}
+					case msg.Is(midi.StopMsg):
+						midiMsg = MIDIMessage{Type: Stop, Channel: 0, DeviceID: deviceID, Note: 0, Velocity: 0, ID: messageID, Timestamp: timestampms}
+					case msg.Is(midi.ActiveSenseMsg):
+						midiMsg = MIDIMessage{Type: ActiveSensing, Channel: 0, DeviceID: deviceID, Note: 0, Velocity: 0, ID: messageID, Timestamp: timestampms}
+					case msg.Is(midi.ResetMsg):
+						midiMsg = MIDIMessage{Type: Reset, Channel: 0, DeviceID: deviceID, Note: 0, Velocity: 0, ID: messageID, Timestamp: timestampms}
+
 					default:
-						// ignore
+						// Unknown message type, skip
+						return
 					}
+
+					s.DataStore.AddMessage(midiMsg)
+					runtime.EventsEmit(s.ctx, "midi_message", &midiMsg)
 				}, midi.UseSysEx())
 
 			case event := <-disconnected:

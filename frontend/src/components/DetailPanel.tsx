@@ -14,15 +14,29 @@ interface DetailPanelProps {
 
 type Tab = 'decoded' | 'raw';
 
-const ColorsByNoteType: { [key in MessageType]: string } = {
+const ColorsByNoteType: Record<MessageType, string> = {
+  // Channel Voice Messages
   NoteOn: 'bg-success',
   NoteOff: 'bg-success',
   ControlChange: 'bg-primary',
   ProgramChange: 'bg-accent',
   PitchBend: 'bg-secondary',
   Aftertouch: 'bg-secondary',
+  ChannelPressure: 'bg-secondary',
+  // System Exclusive
   SysEx: 'bg-info',
-  ChannelPressure: 'bg-base-content/50',
+  // System Common
+  SongPosition: 'bg-warning',
+  SongSelect: 'bg-warning',
+  TuneRequest: 'bg-warning',
+  QuarterFrame: 'bg-warning',
+  // System Real-Time
+  TimingClock: 'bg-base-content/40',
+  Start: 'bg-success',
+  Continue: 'bg-success',
+  Stop: 'bg-error',
+  ActiveSensing: 'bg-base-content/30',
+  Reset: 'bg-error',
 };
 
 const ChevronDownIcon = () => (

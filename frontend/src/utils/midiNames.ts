@@ -81,16 +81,57 @@ export function toBinary(value: number, pad = 8): string {
 
 // Message type descriptions
 export const MESSAGE_TYPE_DESCRIPTIONS: { [key: string]: string } = {
+  // Channel Voice Messages
   NoteOn: 'Note On - Starts playing a note',
   NoteOff: 'Note Off - Stops playing a note',
   ControlChange: 'Control Change - Modifies a controller value',
   ProgramChange: 'Program Change - Selects an instrument/patch',
   PitchBend: 'Pitch Bend - Bends the pitch up or down',
-  Aftertouch: 'Aftertouch - Pressure applied after note-on',
+  Aftertouch: 'Polyphonic Aftertouch - Per-note pressure',
+  ChannelPressure: 'Channel Pressure - Global channel aftertouch',
+  // System Exclusive
   SysEx: 'System Exclusive - Device-specific messages',
-  ChannelPressure: 'Channel Pressure - Global aftertouch',
+  // System Common
+  SongPosition: 'Song Position Pointer - Position in song (MIDI beats)',
+  SongSelect: 'Song Select - Selects a song or sequence',
+  TuneRequest: 'Tune Request - Requests analog synth tuning',
+  QuarterFrame: 'MTC Quarter Frame - MIDI Time Code sync',
+  // System Real-Time
+  TimingClock: 'Timing Clock - 24 clocks per quarter note',
+  Start: 'Start - Starts sequence playback',
+  Continue: 'Continue - Resumes sequence playback',
+  Stop: 'Stop - Stops sequence playback',
+  ActiveSensing: 'Active Sensing - Connection keep-alive',
+  Reset: 'System Reset - Returns device to power-up state',
 };
 
 export function getMessageDescription(type: string): string {
   return MESSAGE_TYPE_DESCRIPTIONS[type] || type;
+}
+
+// Format pitch bend value to signed range
+export function formatPitchBend(absoluteValue: number): string {
+  // Pitch bend is 0-16383, center is 8192
+  const centered = absoluteValue - 8192;
+  const percent = Math.round((centered / 8192) * 100);
+  const sign = centered >= 0 ? '+' : '';
+  return `${sign}${percent}%`;
+}
+
+// Format song position pointer to bars/beats
+export function formatSongPosition(spp: number): string {
+  // SPP is in MIDI beats (1/16 notes)
+  const beats = Math.floor(spp / 4);
+  const sixteenths = spp % 4;
+  const bars = Math.floor(beats / 4);
+  const beat = (beats % 4) + 1;
+  return `Bar ${bars + 1}, Beat ${beat}${sixteenths > 0 ? `.${sixteenths}` : ''}`;
+}
+
+// Format MTC quarter frame
+export function formatMTC(value: number): string {
+  const messageType = (value >> 4) & 0x07;
+  const nibble = value & 0x0f;
+  const types = ['Frame LSB', 'Frame MSB', 'Sec LSB', 'Sec MSB', 'Min LSB', 'Min MSB', 'Hour LSB', 'Hour MSB'];
+  return `${types[messageType]}: ${nibble}`;
 }

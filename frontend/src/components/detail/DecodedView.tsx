@@ -5,6 +5,10 @@ import {
   velocityToPercent,
   getCCName,
   getMessageDescription,
+  formatPitchBend,
+  formatSongPosition,
+  formatMTC,
+  toHex,
 } from '../../utils/midiNames';
 
 interface DecodedViewProps {
@@ -37,6 +41,8 @@ const VelocityBar: React.FC<{ velocity: number }> = ({ velocity }) => {
 };
 
 const DecodedView: React.FC<DecodedViewProps> = ({ message }) => {
+  const isSystemMessage = message.Channel === 0;
+
   const renderTypeSpecificInfo = () => {
     switch (message.Type) {
       case MessageType.NoteOn:
@@ -89,27 +95,107 @@ const DecodedView: React.FC<DecodedViewProps> = ({ message }) => {
 
       case MessageType.PitchBend:
         return (
-          <InfoRow
-            label="Bend Value"
-            value={<span className="font-mono">{message.Note}</span>}
-          />
+          <>
+            <InfoRow
+              label="Bend Value"
+              value={
+                <span className="font-mono">
+                  {formatPitchBend(message.Value ?? 8192)} ({message.Value ?? 0})
+                </span>
+              }
+            />
+          </>
         );
 
       case MessageType.Aftertouch:
         return (
+          <>
+            <InfoRow
+              label="Note"
+              value={
+                <span className="font-mono">
+                  {midiNoteToName(message.Note)} ({message.Note})
+                </span>
+              }
+            />
+            <InfoRow
+              label="Pressure"
+              value={<VelocityBar velocity={message.Velocity || 0} />}
+            />
+          </>
+        );
+
+      case MessageType.ChannelPressure:
+        return (
           <InfoRow
             label="Pressure"
-            value={<VelocityBar velocity={message.Note} />}
+            value={<VelocityBar velocity={message.Velocity || 0} />}
           />
         );
 
-      default:
+      case MessageType.SysEx:
         return (
+          <InfoRow
+            label="Data"
+            value={
+              <div className="font-mono text-xs">
+                {message.Data
+                  ? `${message.Data.length} bytes: ${message.Data.slice(0, 16).map((b) => toHex(b)).join(' ')}${message.Data.length > 16 ? '...' : ''}`
+                  : 'No data'}
+              </div>
+            }
+          />
+        );
+
+      case MessageType.SongPosition:
+        return (
+          <InfoRow
+            label="Position"
+            value={
+              <span className="font-mono">
+                {formatSongPosition(message.Value ?? 0)} ({message.Value ?? 0} beats)
+              </span>
+            }
+          />
+        );
+
+      case MessageType.SongSelect:
+        return (
+          <InfoRow
+            label="Song"
+            value={<span className="font-mono">{message.Note}</span>}
+          />
+        );
+
+      case MessageType.QuarterFrame:
+        return (
+          <InfoRow
+            label="MTC Data"
+            value={
+              <span className="font-mono">
+                {formatMTC(message.Value ?? 0)}
+              </span>
+            }
+          />
+        );
+
+      case MessageType.TimingClock:
+      case MessageType.Start:
+      case MessageType.Continue:
+      case MessageType.Stop:
+      case MessageType.ActiveSensing:
+      case MessageType.Reset:
+      case MessageType.TuneRequest:
+        // These messages have no additional data
+        return null;
+
+      default:
+        return message.Note ? (
           <InfoRow
             label="Data"
             value={<span className="font-mono">{message.Note}</span>}
           />
-        );
+        ) : null;
     }
   };
 
@@ -126,10 +212,12 @@ const DecodedView: React.FC<DecodedViewProps> = ({ message }) => {
           </div>
         }
       />
-      <InfoRow
-        label="Channel"
-        value={<span className="font-mono">{message.Channel}</span>}
-      />
+      {!isSystemMessage && (
+        <InfoRow
+          label="Channel"
+          value={<span className="font-mono">{message.Channel}</span>}
+        />
+      )}
       {renderTypeSpecificInfo()}
       <InfoRow
         label="Device"
@@ -137,6 +225,16 @@ const DecodedView: React.FC<DecodedViewProps> = ({ message }) => {
           <span className="text-xs text-base-content/70">{message.DeviceID}</span>
         }
       />
+      {message.Timestamp !== undefined && (
+        <InfoRow
+          label="Timestamp"
+          value={
+            <span className="text-xs text-base-content/60 font-mono">
+              {message.Timestamp}ms
+            </span>
+          }
+        />
+      )}
     </div>
   );
 };

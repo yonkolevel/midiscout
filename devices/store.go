@@ -108,6 +108,17 @@ func (store *MidiDataStore) ClearAllMessages() {
 	store.messages = []MIDIMessage{}
 }
 
+// GetAllMessages returns a copy of all messages in the store
+func (store *MidiDataStore) GetAllMessages() []MIDIMessage {
+	store.mu.RLock()
+	defer store.mu.RUnlock()
+
+	// Return a copy to avoid race conditions
+	result := make([]MIDIMessage, len(store.messages))
+	copy(result, store.messages)
+	return result
+}
+
 func (store *MidiDataStore) DeleteMessages(ids []int) int {
 	store.mu.Lock()
 	defer store.mu.Unlock()

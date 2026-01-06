@@ -1,15 +1,20 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useState, useEffect, useRef } from 'react';
 import TrashFill from './icons/TrashFill';
+import Export from './icons/Export';
+import ChevronDown from './icons/ChevronDown';
 import StatusIndicator from './toolbar/StatusIndicator';
 
 interface IToolbarProps {
   onTogglePlay?: (isPlaying: boolean) => void;
   onClearMessages?: () => void;
   onDeleteSelected?: () => void;
+  onExportJSON?: () => void;
+  onExportCSV?: () => void;
   hasSelection?: boolean;
   selectionCount?: number;
   connectedDevices?: number;
   totalDevices?: number;
+  messageCount?: number;
 }
 
 const PauseIcon = () => (
@@ -59,22 +64,51 @@ const ClearIcon = () => (
   </svg>
 );
 
+
 const Toolbar: React.FunctionComponent<IToolbarProps> = ({
   onTogglePlay,
   onClearMessages,
   onDeleteSelected,
+  onExportJSON,
+  onExportCSV,
   hasSelection,
   selectionCount,
   connectedDevices = 0,
   totalDevices = 0,
+  messageCount = 0,
 }) => {
   const [isPlaying, setIsPlaying] = useState(true);
+  const [showExportMenu, setShowExportMenu] = useState(false);
+  const exportMenuRef = useRef<HTMLDivElement>(null);
 
   const toggle = useCallback(() => {
     const newState = !isPlaying;
     setIsPlaying(newState);
     onTogglePlay?.(newState);
   }, [isPlaying, onTogglePlay]);
+
+  const handleExport = useCallback((format: 'json' | 'csv') => {
+    setShowExportMenu(false);
+    if (format === 'json') {
+      onExportJSON?.();
+    } else {
+      onExportCSV?.();
+    }
+  }, [onExportJSON, onExportCSV]);
+
+  // Close dropdown when clicking outside
+  useEffect(() => {
+    if (!showExportMenu) return;
+
+    const handleClickOutside = (e: MouseEvent) => {
+      if (exportMenuRef.current && !exportMenuRef.current.contains(e.target as Node)) {
+        setShowExportMenu(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [showExportMenu]);
 
   return (
     <div className="flex items-center justify-between px-4 py-2 border-b border-subtle">
@@ -117,11 +151,42 @@ const Toolbar: React.FunctionComponent<IToolbarProps> = ({
         )}
       </div>
 
-      {/* Status indicator on the right */}
-      <StatusIndicator
-        connectedCount={connectedDevices}
-        totalCount={totalDevices}
-      />
+      {/* Right side: Export + Status */}
+      <div className="flex items-center gap-3">
+        {/* Export dropdown */}
+        <div className="relative" ref={exportMenuRef}>
+          <button
+            className={`toolbar-btn flex items-center gap-1 ${messageCount === 0 ? 'opacity-50 cursor-not-allowed' : ''}`}
+            onClick={() => messageCount > 0 && setShowExportMenu(!showExportMenu)}
+            title={messageCount === 0 ? 'No messages to export' : 'Export messages'}
+            disabled={messageCount === 0}
+          >
+            <Export />
+            <ChevronDown />
+          </button>
+          {showExportMenu && (
+            <div className="absolute top-full right-0 mt-1 bg-base-200 border border-subtle rounded-md shadow-lg z-50 min-w-[140px]">
+              <button
+                className="w-full px-3 py-2 text-left text-sm hover:bg-subtle transition-colors"
+                onMouseDown={() => handleExport('json')}
+              >
+                Export as JSON
+              </button>
+              <button
+                className="w-full px-3 py-2 text-left text-sm hover:bg-subtle transition-colors"
+                onMouseDown={() => handleExport('csv')}
+              >
+                Export as CSV
+              </button>
+            </div>
+          )}
+        </div>
+
+        <StatusIndicator
+          connectedCount={connectedDevices}
+          totalCount={totalDevices}
+        />
+      </div>
     </div>
   );
 };

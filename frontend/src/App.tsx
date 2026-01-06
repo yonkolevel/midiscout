@@ -6,6 +6,7 @@ import MessagesTable from './components/MessagesTable';
 import Toolbar from './components/Toolbar';
 import DetailPanel from './components/DetailPanel';
 import { EventsEmit, EventsOff, EventsOn } from '../wailsjs/runtime';
+import { ExportMessagesJSON, ExportMessagesCSV } from '../wailsjs/go/main/App';
 import { Filter, MIDIDevice, MIDIMessage } from './types';
 import FeedbackModal from './components/FeedbackModal';
 import posthog from 'posthog-js';
@@ -92,6 +93,28 @@ function App() {
     setDetailMessage(message);
   }, []);
 
+  const handleExportJSON = useCallback(async () => {
+    try {
+      const filepath = await ExportMessagesJSON();
+      if (filepath) {
+        posthog.capture('export_json', { messageCount: midiMessages.length });
+      }
+    } catch (error) {
+      console.error('Export failed:', error);
+    }
+  }, [midiMessages.length]);
+
+  const handleExportCSV = useCallback(async () => {
+    try {
+      const filepath = await ExportMessagesCSV();
+      if (filepath) {
+        posthog.capture('export_csv', { messageCount: midiMessages.length });
+      }
+    } catch (error) {
+      console.error('Export failed:', error);
+    }
+  }, [midiMessages.length]);
+
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key === 'a') {
@@ -154,10 +177,13 @@ function App() {
               setDetailMessage(null);
             }}
             onDeleteSelected={handleDeleteSelected}
+            onExportJSON={handleExportJSON}
+            onExportCSV={handleExportCSV}
             hasSelection={selection.hasSelection}
             selectionCount={selection.selectedIds.length}
             connectedDevices={midiDevices.length}
             totalDevices={midiDevices.length}
+            messageCount={midiMessages.length}
           />
 
           <FiltersBar onFilterChange={setFilter} />

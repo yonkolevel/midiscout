@@ -1,8 +1,14 @@
 package main
 
 import (
-	"midiscout/devices"
 	"context"
+	"encoding/csv"
+	"encoding/json"
+	"fmt"
+	"midiscout/devices"
+	"os"
+	"strconv"
+	"time"
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
@@ -79,4 +85,128 @@ func (a *App) GetDevices() []*devices.MIDIDevice {
 		connectedDevices = append(connectedDevices, &devices.MIDIDevice{Name: device})
 	}
 	return connectedDevices
+}
+
+// ExportMessagesJSON exports all messages to a JSON file
+func (a *App) ExportMessagesJSON() (string, error) {
+	messages := a.scout.DataStore.GetAllMessages()
+
+	if len(messages) == 0 {
+		return "", fmt.Errorf("no messages to export")
+	}
+
+	// Generate default filename with timestamp
+	defaultFilename := fmt.Sprintf("midi-messages-%s.json", time.Now().Format("2006-01-02-150405"))
+
+	filepath, err := runtime.SaveFileDialog(a.ctx, runtime.SaveDialogOptions{
+		DefaultFilename: defaultFilename,
+		Title:           "Export MIDI Messages as JSON",
+		Filters: []runtime.FileFilter{
+			{DisplayName: "JSON Files", Pattern: "*.json"},
+		},
+	})
+
+	if err != nil {
+		return "", err
+	}
+
+	if filepath == "" {
+		return "", nil // User cancelled
+	}
+
+	// Create export structure with metadata
+	export := struct {
+		ExportedAt string                 `json:"exportedAt"`
+		Count      int                    `json:"count"`
+		Messages   []devices.MIDIMessage `json:"messages"`
+	}{
+		ExportedAt: time.Now().Format(time.RFC3339),
+		Count:      len(messages),
+		Messages:   messages,
+	}
+
+	jsonData, err := json.MarshalIndent(export, "", "  ")
+	if err != nil {
+		return "", err
+	}
+
+	err = os.WriteFile(filepath, jsonData, 0644)
+	if err != nil {
+		return "", err
+	}
+
+	return filepath, nil
+}
+
+// ExportMessagesCSV exports all messages to a CSV file
+func (a *App) ExportMessagesCSV() (string, error) {
+	messages := a.scout.DataStore.GetAllMessages()
+
+	if len(messages) == 0 {
+		return "", fmt.Errorf("no messages to export")
+	}
+
+	// Generate default filename with timestamp
+	defaultFilename := fmt.Sprintf("midi-messages-%s.csv", time.Now().Format("2006-01-02-150405"))
+
+	filepath, err := runtime.SaveFileDialog(a.ctx, runtime.SaveDialogOptions{
+		DefaultFilename: defaultFilename,
+		Title:           "Export MIDI Messages as CSV",
+		Filters: []runtime.FileFilter{
+			{DisplayName: "CSV Files", Pattern: "*.csv"},
+		},
+	})
+
+	if err != nil {
+		return "", err
+	}
+
+	if filepath == "" {
+		return "", nil // User cancelled
+	}
+
+	file, err := os.Create(filepath)
+	if err != nil {
+		return "", err
+	}
+	defer file.Close()
+
+	writer := csv.NewWriter(file)
+	defer writer.Flush()
+
+	// Write header
+	header := []string{"ID", "Type", "Channel", "Note", "Velocity", "Value", "DeviceID", "Timestamp", "Data"}
+	if err := writer.Write(header); err != nil {
+		return "", err
+	}
+
+	// Write messages
+	for _, msg := range messages {
+		dataStr := ""
+		if msg.Data != nil {
+			for i, b := range msg.Data {
+				if i > 0 {
+					dataStr += " "
+				}
+				dataStr += fmt.Sprintf("%02X", b)
+			}
+		}
+
+		record := []string{
+			strconv.Itoa(msg.ID),
+			msg.Type,
+			strconv.Itoa(msg.Channel),
+			strconv.Itoa(msg.Note),
+			strconv.Itoa(msg.Velocity),
+			strconv.Itoa(msg.Value),
+			msg.DeviceID,
+			strconv.Itoa(int(msg.Timestamp)),
+			dataStr,
+		}
+		if err := writer.Write(record); err != nil {
+			return "", err
+		}
+	}
+
+	return filepath, nil
 }

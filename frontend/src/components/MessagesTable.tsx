@@ -13,15 +13,71 @@ interface IMessagesTableProps {
   onRowDoubleClick?: (message: MIDIMessage) => void;
 }
 
-const ColorsByNoteType: { [key in MessageType]: string } = {
+const ColorsByNoteType: Record<MessageType, string> = {
+  // Channel Voice Messages
   NoteOn: 'bg-success',
   NoteOff: 'bg-success',
   ControlChange: 'bg-primary',
   ProgramChange: 'bg-accent',
   PitchBend: 'bg-secondary',
   Aftertouch: 'bg-secondary',
+  ChannelPressure: 'bg-secondary',
+  // System Exclusive
   SysEx: 'bg-info',
-  ChannelPressure: 'bg-base-content/50',
+  // System Common
+  SongPosition: 'bg-warning',
+  SongSelect: 'bg-warning',
+  TuneRequest: 'bg-warning',
+  QuarterFrame: 'bg-warning',
+  // System Real-Time
+  TimingClock: 'bg-base-content/40',
+  Start: 'bg-success',
+  Continue: 'bg-success',
+  Stop: 'bg-error',
+  ActiveSensing: 'bg-base-content/30',
+  Reset: 'bg-error',
+};
+
+// Helper to format the data column based on message type
+const formatData = (msg: MIDIMessage): string => {
+  switch (msg.Type) {
+    case MessageType.NoteOn:
+    case MessageType.NoteOff:
+      return `Note ${msg.Note}, Vel ${msg.Velocity}`;
+    case MessageType.ControlChange:
+      return `CC ${msg.Note} = ${msg.Velocity}`;
+    case MessageType.ProgramChange:
+      return `Program ${msg.Note}`;
+    case MessageType.Aftertouch:
+      return `Note ${msg.Note}, Pressure ${msg.Velocity}`;
+    case MessageType.ChannelPressure:
+      return `Pressure ${msg.Velocity}`;
+    case MessageType.PitchBend:
+      return `Value ${msg.Value ?? 0}`;
+    case MessageType.SysEx:
+      return msg.Data ? `${msg.Data.length} bytes` : '';
+    case MessageType.SongPosition:
+      return `Beat ${msg.Value ?? 0}`;
+    case MessageType.SongSelect:
+      return `Song ${msg.Note}`;
+    case MessageType.QuarterFrame:
+      return `MTC ${msg.Value ?? 0}`;
+    case MessageType.TimingClock:
+    case MessageType.Start:
+    case MessageType.Continue:
+    case MessageType.Stop:
+    case MessageType.ActiveSensing:
+    case MessageType.Reset:
+    case MessageType.TuneRequest:
+      return ''; // No data for these
+    default:
+      return '';
+  }
+};
+
+// Format channel - show dash for system messages (channel 0)
+const formatChannel = (channel: number): string => {
+  return channel === 0 ? '-' : String(channel);
 };
 
 type SortColumn = 'ID' | 'Type' | 'Channel' | 'Note';
@@ -114,8 +170,8 @@ const MessagesTable: React.FunctionComponent<IMessagesTableProps> = ({
                     {row.ID}
                   </td>
                   <td className="table-cell">{row.Type}</td>
-                  <td className="table-cell text-base-content/80">{row.Channel}</td>
-                  <td className="table-cell font-mono">{row.Note}</td>
+                  <td className="table-cell text-base-content/80">{formatChannel(row.Channel)}</td>
+                  <td className="table-cell font-mono">{formatData(row)}</td>
                 </tr>
               );
             })}

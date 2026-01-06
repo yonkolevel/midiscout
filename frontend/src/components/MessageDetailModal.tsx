@@ -8,15 +8,29 @@ interface IMessageDetailModalProps {
   onClose: () => void;
 }
 
-const ColorsByNoteType: { [key in MessageType]: string } = {
+const ColorsByNoteType: Record<MessageType, string> = {
+  // Channel Voice Messages
   NoteOn: 'text-green',
   NoteOff: 'text-green',
   ControlChange: 'text-orange',
   ProgramChange: 'text-pink',
   PitchBend: 'text-blue',
   Aftertouch: 'text-blue',
+  ChannelPressure: 'text-blue',
+  // System Exclusive
   SysEx: 'text-purple',
-  ChannelPressure: '',
+  // System Common
+  SongPosition: 'text-yellow',
+  SongSelect: 'text-yellow',
+  TuneRequest: 'text-yellow',
+  QuarterFrame: 'text-yellow',
+  // System Real-Time
+  TimingClock: 'text-base-content/60',
+  Start: 'text-green',
+  Continue: 'text-green',
+  Stop: 'text-red',
+  ActiveSensing: 'text-base-content/40',
+  Reset: 'text-red',
 };
 
 const MessageDetailModal: React.FunctionComponent<IMessageDetailModalProps> = ({

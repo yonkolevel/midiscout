@@ -5,6 +5,9 @@ export type MIDIMessage = {
   Note: number;
   Velocity: number;
   ID: number;
+  Data?: number[];    // Raw data for SysEx
+  Value?: number;     // Generic value (pitch bend, song position, etc.)
+  Timestamp?: number; // Timestamp in milliseconds
 };
 
 export type Filter = MessageType | 'all' | undefined;
@@ -15,13 +18,52 @@ export type MIDIDevice = {
   DeviceID: string;
 };
 
+// Channel Voice Messages
 export enum MessageType {
   NoteOn = 'NoteOn',
   NoteOff = 'NoteOff',
-  ProgramChange = 'ProgramChange',
   ControlChange = 'ControlChange',
-  Aftertouch = 'Aftertouch',
+  ProgramChange = 'ProgramChange',
+  Aftertouch = 'Aftertouch',      // Polyphonic Key Pressure
+  ChannelPressure = 'ChannelPressure', // Channel Aftertouch
   PitchBend = 'PitchBend',
-  ChannelPressure = 'ChannelPressure',
+  // System Exclusive
   SysEx = 'SysEx',
+  // System Common
+  SongPosition = 'SongPosition',
+  SongSelect = 'SongSelect',
+  TuneRequest = 'TuneRequest',
+  QuarterFrame = 'QuarterFrame',  // MTC Quarter Frame
+  // System Real-Time
+  TimingClock = 'TimingClock',
+  Start = 'Start',
+  Continue = 'Continue',
+  Stop = 'Stop',
+  ActiveSensing = 'ActiveSensing',
+  Reset = 'Reset',
 }
+
+// Message type categories for filtering
+export const ChannelVoiceTypes: MessageType[] = [
+  MessageType.NoteOn,
+  MessageType.NoteOff,
+  MessageType.ControlChange,
+  MessageType.ProgramChange,
+  MessageType.Aftertouch,
+  MessageType.ChannelPressure,
+  MessageType.PitchBend,
+];
+
+export const SystemTypes: MessageType[] = [
+  MessageType.SysEx,
+  MessageType.SongPosition,
+  MessageType.SongSelect,
+  MessageType.TuneRequest,
+  MessageType.QuarterFrame,
+  MessageType.TimingClock,
+  MessageType.Start,
+  MessageType.Continue,
+  MessageType.Stop,
+  MessageType.ActiveSensing,
+  MessageType.Reset,
+];
