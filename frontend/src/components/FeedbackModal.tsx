@@ -103,9 +103,7 @@ const FeedbackModal: React.FunctionComponent<IModalProps> = (props) => {
           </form>
         </div>
         <p className='py-4 text-ghost text-xs'>
-          survey.questions[0]?.question
           {survey.questions[1]?.question}
-          {/* Pick as many as you like */}
         </p>
 
         <div className='grid grid-cols-5 items-center py-8'>

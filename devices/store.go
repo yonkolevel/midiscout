@@ -107,3 +107,30 @@ func (store *MidiDataStore) ClearAllMessages() {
 
 	store.messages = []MIDIMessage{}
 }
+
+func (store *MidiDataStore) DeleteMessages(ids []int) int {
+	store.mu.Lock()
+	defer store.mu.Unlock()
+
+	if len(ids) == 0 {
+		return 0
+	}
+
+	idSet := make(map[int]bool, len(ids))
+	for _, id := range ids {
+		idSet[id] = true
+	}
+
+	deleted := 0
+	remaining := make([]MIDIMessage, 0, len(store.messages))
+	for _, msg := range store.messages {
+		if idSet[msg.ID] {
+			deleted++
+		} else {
+			remaining = append(remaining, msg)
+		}
+	}
+
+	store.messages = remaining
+	return deleted
+}

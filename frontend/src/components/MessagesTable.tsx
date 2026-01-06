@@ -8,6 +8,9 @@ interface IMessagesTableProps {
   messages: MIDIMessage[];
   selectedDevice?: string;
   filter?: Filter;
+  selectedIds: number[];
+  onToggleSelection: (id: number) => void;
+  onRowDoubleClick?: (message: MIDIMessage) => void;
 }
 
 interface IFiltersProps {}
@@ -69,6 +72,9 @@ const MessagesTable: React.FunctionComponent<IMessagesTableProps> = ({
   messages: tableData,
   selectedDevice,
   filter,
+  selectedIds,
+  onToggleSelection,
+  onRowDoubleClick,
 }) => {
   console.log(selectedDevice);
   if (selectedDevice) {
@@ -128,10 +134,10 @@ const MessagesTable: React.FunctionComponent<IMessagesTableProps> = ({
           <div className='divider before:bg-slate-800 after:bg-slate-800'></div>
         </div> */}
         <div className='pr-4 flex-none overflow-hidden lg:overflow-auto max-h-96'>
-          <table className='table table-zebra px-8'>
+          <table className='table px-8'>
             <thead>
               <tr>
-                <th>
+                <th className="w-4">
                   <label></label>
                 </th>
                 <th scope='col' className='py-3 px-6'>
@@ -149,22 +155,32 @@ const MessagesTable: React.FunctionComponent<IMessagesTableProps> = ({
               </tr>
             </thead>
             <tbody>
-              {tableData.map((row) => (
-                <tr
-                  key={row.ID}
-                  //   className='bg-white border-b dark:bg-gray-800 dark:border-gray-700'
-                >
-                  <th>
-                    <label>
-                      <CircleFill className={ColorsByNoteType[row.Type]} />
-                    </label>
-                  </th>
-                  <td className='py-4 px-6'>{row.ID}</td>
-                  <td className='py-4 px-6'>{row.Type}</td>
-                  <td className='py-4 px-6'>{row.Channel}</td>
-                  <td className='py-4 px-6'>{row.Note}</td>
-                </tr>
-              ))}
+              {tableData.map((row) => {
+                const isSelected = selectedIds.includes(row.ID);
+                return (
+                  <tr
+                    key={row.ID}
+                    className={`cursor-pointer transition-colors ${
+                      isSelected
+                        ? 'bg-blue-600/40 hover:bg-blue-600/50'
+                        : 'hover:bg-base-300'
+                    }`}
+                    style={isSelected ? { background: 'rgba(59, 130, 246, 0.35)' } : {}}
+                    onClick={() => onToggleSelection(row.ID)}
+                    onDoubleClick={() => onRowDoubleClick?.(row)}
+                  >
+                    <th>
+                      <label>
+                        <CircleFill className={ColorsByNoteType[row.Type]} />
+                      </label>
+                    </th>
+                    <td className='py-4 px-6'>{row.ID}</td>
+                    <td className='py-4 px-6'>{row.Type}</td>
+                    <td className='py-4 px-6'>{row.Channel}</td>
+                    <td className='py-4 px-6'>{row.Note}</td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

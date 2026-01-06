@@ -4,6 +4,9 @@ import TrashFill from './icons/TrashFill';
 interface IToolbarProps {
   onTogglePlay?: (boolean: boolean) => void;
   onClearMessages?: () => void;
+  onDeleteSelected?: () => void;
+  hasSelection?: boolean;
+  selectionCount?: number;
 }
 
 const PauseICon = (props = {}) => (
@@ -41,6 +44,9 @@ const PlayIcon = (props: {}) => (
 const Toolbar: React.FunctionComponent<IToolbarProps> = ({
   onTogglePlay,
   onClearMessages,
+  onDeleteSelected,
+  hasSelection,
+  selectionCount,
 }) => {
   const [isActive, setIsActive] = useState(true);
   const toggle = useCallback(() => {
@@ -62,6 +68,16 @@ const Toolbar: React.FunctionComponent<IToolbarProps> = ({
       <button className='btn btn-ghost' onClick={onClearMessages}>
         <TrashFill className='text-base-500' />
       </button>
+
+      {hasSelection && (
+        <button
+          className='btn btn-ghost text-error ml-2'
+          onClick={onDeleteSelected}
+        >
+          <TrashFill className='text-error' />
+          <span className='text-xs'>Delete ({selectionCount})</span>
+        </button>
+      )}
     </div>
   );
 };

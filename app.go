@@ -44,6 +44,22 @@ func (a *App) startup(ctx context.Context) {
 		a.scout.DataStore.ClearAllMessages()
 	})
 
+	runtime.EventsOn(ctx, "delete_messages", func(data ...interface{}) {
+		runtime.LogDebug(ctx, "Deleting messages")
+		if len(data) > 0 {
+			// Convert interface{} slice to []int
+			if rawIds, ok := data[0].([]interface{}); ok {
+				ids := make([]int, 0, len(rawIds))
+				for _, rawId := range rawIds {
+					if id, ok := rawId.(float64); ok {
+						ids = append(ids, int(id))
+					}
+				}
+				a.scout.DataStore.DeleteMessages(ids)
+			}
+		}
+	})
+
 	err := a.scout.Start(ctx)
 
 	if err != nil {
