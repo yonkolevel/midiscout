@@ -15,7 +15,7 @@ jobs:
   build:
     strategy:
       # Failure in one platform build won't impact the others
-      fail-fast: false
+      fail-fast: true
       matrix:
         build:
           - name: 'MIDIScout'
@@ -39,7 +39,11 @@ jobs:
       - name: Build wails
         uses: dAppServer/wails-build-action@v2.2
         id: build
+        env:
+          CGO_ENABLED: 1
         with:
+          sign: true
+          nsis: false
           build-name: ${{ matrix.build.name }}
           build-platform: ${{ matrix.build.platform }}
           package: true
@@ -48,3 +52,5 @@ jobs:
           sign-macos-apple-password: ${{ secrets.APPLE_PASSWORD }}
           sign-macos-app-cert: ${{ secrets.APPLE_DEVELOPER_CERTIFICATE_P12_BASE64 }}
           sign-macos-app-cert-password: ${{ secrets.APPLE_DEVELOPER_CERTIFICATE_PASSWORD }}
+          sign-windows-cert: ${{ secrets.APPLE_DEVELOPER_CERTIFICATE_P12_BASE64 }}
+          sign-windows-cert-password: ${{ secrets.APPLE_DEVELOPER_CERTIFICATE_PASSWORD }}

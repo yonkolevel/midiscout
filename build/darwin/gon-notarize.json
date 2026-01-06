@@ -8,6 +8,10 @@
     {
       "path": "./build/bin/MIDIScout.app.zip",
       "bundle_id": "midiscout.com.yonkolevel"
+    },
+    {
+      "path": "./build/bin/MIDIScout.dmg",
+      "bundle_id": "midiscout.com.yonkolevel"
     }
   ]
 }
