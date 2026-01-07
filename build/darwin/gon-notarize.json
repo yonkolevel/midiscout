@@ -3,15 +3,5 @@
     "username": "@env:APPLE_USERNAME",
     "password": "@env:APPLE_PASSWORD",
     "provider": "XTWN7MS58G"
-  },
-  "notarize": [
-    {
-      "path": "./build/bin/MIDIScout.app.zip",
-      "bundle_id": "midiscout.com.yonkolevel"
-    },
-    {
-      "path": "./build/bin/MIDIScout.dmg",
-      "bundle_id": "midiscout.com.yonkolevel"
-    }
-  ]
+  }
 }

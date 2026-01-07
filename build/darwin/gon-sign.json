@@ -2,8 +2,8 @@
   "source": ["./build/bin/MIDIScout.app"],
   "bundle_id": "midiscout.com.yonkolevel",
   "apple_id": {
-    "username": "rj.abreu@outlook.com",
-    "password": "kukl-tuic-qjou-pqfm",
+    "username": "@env:APPLE_USERNAME",
+    "password": "@env:APPLE_PASSWORD",
     "provider": "XTWN7MS58G"
   },
   "sign": {
@@ -13,11 +13,5 @@
   "dmg": {
     "output_path": "./build/bin/MIDIScout.dmg",
     "volume_name": "MIDIScout"
-  },
-  "notarize": [
-    {
-      "path": "./build/bin/MIDIScout.dmg",
-      "bundle_id": "midiscout.com.yonkolevel"
-    }
-  ]
+  }
 }

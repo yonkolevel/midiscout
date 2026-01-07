@@ -43,6 +43,8 @@ jobs:
         id: build
         env:
           CGO_ENABLED: 1
+          APPLE_USERNAME: ${{ secrets.APPLE_USERNAME }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
         with:
           sign: ${{ startsWith(matrix.build.platform, 'darwin') }}
           nsis: false
@@ -57,3 +59,19 @@ jobs:
           sign-macos-installer-id: 'midiscout.com.yonkolevel'
           sign-macos-installer-cert: ${{ secrets.APPLE_DEVELOPER_CERTIFICATE_P12_BASE64 }}
           sign-macos-installer-cert-password: ${{ secrets.APPLE_DEVELOPER_CERTIFICATE_PASSWORD }}
+
+      - name: Notarize macOS app
+        if: startsWith(matrix.build.platform, 'darwin')
+        env:
+          APPLE_USERNAME: ${{ secrets.APPLE_USERNAME }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+        run: |
+          echo "Notarizing DMG with notarytool..."
+          xcrun notarytool submit ./build/bin/MIDIScout.dmg \
+            --apple-id "$APPLE_USERNAME" \
+            --password "$APPLE_PASSWORD" \
+            --team-id "XTWN7MS58G" \
+            --wait
+          echo "Stapling notarization ticket..."
+          xcrun stapler staple ./build/bin/MIDIScout.dmg
+          echo "Notarization complete!"

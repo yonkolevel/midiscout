@@ -1,0 +1,15 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npm run test:run:*)",
+      "Bash(npm run build:*)",
+      "Bash(git add:*)",
+      "WebFetch(domain:yonkolevel.com)",
+      "Bash(xargs -I{} sh -c 'echo \"\"=== {} ===\"\" && cat {}/Contents.json')",
+      "Bash(wails build:*)",
+      "WebFetch(domain:github.com)",
+      "Bash(gh run list:*)",
+      "Bash(gh run view:*)"
+    ]
+  }
+}
