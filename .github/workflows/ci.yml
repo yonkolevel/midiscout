@@ -23,7 +23,7 @@ jobs:
             os: 'windows-latest'
           - name: 'MIDIScout'
             platform: 'darwin/universal'
-            os: 'macos-13'  # Intel runner - bless command fails on Apple Silicon
+            os: 'macos-15-intel'  # Intel runner - bless command fails on Apple Silicon
 
     runs-on: ${{ matrix.build.os }}
     permissions:
