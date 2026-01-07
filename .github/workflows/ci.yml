@@ -15,7 +15,7 @@ jobs:
   build:
     strategy:
       # Failure in one platform build won't impact the others
-      fail-fast: true
+      fail-fast: false
       matrix:
         build:
           - name: 'MIDIScout'
@@ -26,9 +26,11 @@ jobs:
             os: 'macos-latest'
 
     runs-on: ${{ matrix.build.os }}
+    permissions:
+      contents: write
     steps:
       - name: Checkout
-        uses: actions/checkout@v2
+        uses: actions/checkout@v4
         with:
           submodules: recursive
 
@@ -37,12 +39,12 @@ jobs:
           echo "VITE_POSTHOG_API_KEY=${{ secrets.VITE_POSTHOG_API_KEY }}" > ./frontend/.env
 
       - name: Build wails
-        uses: dAppServer/wails-build-action@v2.2
+        uses: dAppServer/wails-build-action@main
         id: build
         env:
           CGO_ENABLED: 1
         with:
-          sign: true
+          sign: ${{ matrix.build.os == 'macos-latest' }}
           nsis: false
           build-name: ${{ matrix.build.name }}
           build-platform: ${{ matrix.build.platform }}
@@ -52,5 +54,3 @@ jobs:
           sign-macos-apple-password: ${{ secrets.APPLE_PASSWORD }}
           sign-macos-app-cert: ${{ secrets.APPLE_DEVELOPER_CERTIFICATE_P12_BASE64 }}
           sign-macos-app-cert-password: ${{ secrets.APPLE_DEVELOPER_CERTIFICATE_PASSWORD }}
-          sign-windows-cert: ${{ secrets.APPLE_DEVELOPER_CERTIFICATE_P12_BASE64 }}
-          sign-windows-cert-password: ${{ secrets.APPLE_DEVELOPER_CERTIFICATE_PASSWORD }}
