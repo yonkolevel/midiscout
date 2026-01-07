@@ -54,3 +54,6 @@ jobs:
           sign-macos-apple-password: ${{ secrets.APPLE_PASSWORD }}
           sign-macos-app-cert: ${{ secrets.APPLE_DEVELOPER_CERTIFICATE_P12_BASE64 }}
           sign-macos-app-cert-password: ${{ secrets.APPLE_DEVELOPER_CERTIFICATE_PASSWORD }}
+          sign-macos-installer-id: 'midiscout.com.yonkolevel'
+          sign-macos-installer-cert: ${{ secrets.APPLE_DEVELOPER_CERTIFICATE_P12_BASE64 }}
+          sign-macos-installer-cert-password: ${{ secrets.APPLE_DEVELOPER_CERTIFICATE_PASSWORD }}
