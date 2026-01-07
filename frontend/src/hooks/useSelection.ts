@@ -1,10 +1,11 @@
 import { useState, useCallback, useMemo } from 'react';
 import { MIDIMessage } from '../types';
 
-export function useSelection() {
-  const [selectedIds, setSelectedIds] = useState<number[]>([]);
+// Generic selection hook that works with any ID type
+export function useSelection<T = number>() {
+  const [selectedIds, setSelectedIds] = useState<T[]>([]);
 
-  const toggleSelection = useCallback((id: number) => {
+  const toggleSelection = useCallback((id: T, event?: React.MouseEvent) => {
     setSelectedIds((prev) => {
       if (prev.includes(id)) {
         return prev.filter((selectedId) => selectedId !== id);
@@ -13,8 +14,9 @@ export function useSelection() {
     });
   }, []);
 
-  const selectAll = useCallback((messages: MIDIMessage[]) => {
-    setSelectedIds(messages.map((m) => m.ID));
+  const selectAll = useCallback((items: { ID: T }[] | { id: T }[]) => {
+    // Support both ID and id property names
+    setSelectedIds(items.map((item) => ('ID' in item ? item.ID : item.id)));
   }, []);
 
   const clearSelection = useCallback(() => {
@@ -22,7 +24,7 @@ export function useSelection() {
   }, []);
 
   const isSelected = useCallback(
-    (id: number) => selectedIds.includes(id),
+    (id: T) => selectedIds.includes(id),
     [selectedIds]
   );
 

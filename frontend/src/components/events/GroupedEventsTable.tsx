@@ -1,0 +1,191 @@
+import React, { useMemo, useCallback, memo, useRef, useEffect } from 'react';
+import { GroupedEvent, EventType, EventFilter } from '../../types/events';
+import { GroupedEventRow } from './GroupedEventRow';
+
+interface GroupedEventsTableProps {
+  events: GroupedEvent[];
+  selectedDevice?: string;
+  filter?: EventFilter;
+  selectedIds: string[];
+  onToggleSelection: (id: string, event: React.MouseEvent) => void;
+  onRowDoubleClick: (event: GroupedEvent) => void;
+}
+
+type SortKey = 'startTime' | 'eventType' | 'channel' | 'duration';
+type SortDirection = 'asc' | 'desc';
+
+export const GroupedEventsTable: React.FC<GroupedEventsTableProps> = memo(
+  ({ events, selectedDevice, filter, selectedIds, onToggleSelection, onRowDoubleClick }) => {
+    const [sortKey, setSortKey] = React.useState<SortKey>('startTime');
+    const [sortDirection, setSortDirection] = React.useState<SortDirection>('desc');
+    const tableRef = useRef<HTMLDivElement>(null);
+
+    // Auto-scroll to bottom when new events arrive (if already at bottom)
+    const wasAtBottom = useRef(true);
+    useEffect(() => {
+      if (tableRef.current && wasAtBottom.current) {
+        tableRef.current.scrollTop = 0; // Events are sorted newest first
+      }
+    }, [events.length]);
+
+    const handleScroll = useCallback(() => {
+      if (tableRef.current) {
+        wasAtBottom.current = tableRef.current.scrollTop < 50; // Near top = newest
+      }
+    }, []);
+
+    // Filter events
+    const filteredEvents = useMemo(() => {
+      let result = events;
+
+      // Filter by device
+      if (selectedDevice) {
+        result = result.filter((e) => e.deviceId === selectedDevice);
+      }
+
+      // Filter by event type
+      if (filter && filter !== 'all') {
+        result = result.filter((e) => e.eventType === filter);
+      }
+
+      return result;
+    }, [events, selectedDevice, filter]);
+
+    // Sort events
+    const sortedEvents = useMemo(() => {
+      const sorted = [...filteredEvents].sort((a, b) => {
+        let comparison = 0;
+
+        switch (sortKey) {
+          case 'startTime':
+            comparison = a.startTime - b.startTime;
+            break;
+          case 'eventType':
+            comparison = a.eventType.localeCompare(b.eventType);
+            break;
+          case 'channel':
+            comparison = a.channel - b.channel;
+            break;
+          case 'duration':
+            comparison = a.duration - b.duration;
+            break;
+        }
+
+        return sortDirection === 'asc' ? comparison : -comparison;
+      });
+
+      return sorted;
+    }, [filteredEvents, sortKey, sortDirection]);
+
+    const handleSort = useCallback(
+      (key: SortKey) => {
+        if (sortKey === key) {
+          setSortDirection((prev) => (prev === 'asc' ? 'desc' : 'asc'));
+        } else {
+          setSortKey(key);
+          setSortDirection('desc');
+        }
+      },
+      [sortKey]
+    );
+
+    const SortIcon: React.FC<{ active: boolean; direction: SortDirection }> = ({
+      active,
+      direction,
+    }) => (
+      <svg
+        className={`w-3 h-3 ml-1 inline-block transition-opacity ${
+          active ? 'opacity-100' : 'opacity-30'
+        }`}
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={2}
+      >
+        {direction === 'asc' ? (
+          <polyline points="18 15 12 9 6 15" />
+        ) : (
+          <polyline points="6 9 12 15 18 9" />
+        )}
+      </svg>
+    );
+
+    if (sortedEvents.length === 0) {
+      return (
+        <div className="flex-1 flex items-center justify-center text-base-content/50">
+          <div className="text-center">
+            <svg
+              className="w-12 h-12 mx-auto mb-2 opacity-30"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={1}
+            >
+              <path d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2z" />
+            </svg>
+            <p>No events captured yet</p>
+            <p className="text-xs mt-1">Play some MIDI to see grouped events</p>
+          </div>
+        </div>
+      );
+    }
+
+    return (
+      <div
+        ref={tableRef}
+        className="flex-1 overflow-auto"
+        onScroll={handleScroll}
+      >
+        <table className="table table-xs w-full">
+          <thead className="sticky top-0 bg-base-200 z-10">
+            <tr>
+              <th className="w-8"></th>
+              <th
+                className="cursor-pointer hover:bg-base-300 transition-colors"
+                onClick={() => handleSort('eventType')}
+              >
+                Type
+                <SortIcon active={sortKey === 'eventType'} direction={sortDirection} />
+              </th>
+              <th
+                className="cursor-pointer hover:bg-base-300 transition-colors text-center w-16"
+                onClick={() => handleSort('channel')}
+              >
+                Ch
+                <SortIcon active={sortKey === 'channel'} direction={sortDirection} />
+              </th>
+              <th>Visualization</th>
+              <th
+                className="cursor-pointer hover:bg-base-300 transition-colors text-right w-20"
+                onClick={() => handleSort('duration')}
+              >
+                Duration
+                <SortIcon active={sortKey === 'duration'} direction={sortDirection} />
+              </th>
+              <th className="text-right w-24">Values</th>
+              <th className="text-center w-16">Msgs</th>
+              <th className="w-8"></th>
+            </tr>
+          </thead>
+          <tbody>
+            {sortedEvents.map((event) => (
+              <GroupedEventRow
+                key={event.id}
+                event={event}
+                isSelected={selectedIds.includes(event.id)}
+                onSelect={() =>
+                  onToggleSelection(event.id, { shiftKey: false, ctrlKey: false, metaKey: false } as React.MouseEvent)
+                }
+                onDoubleClick={() => onRowDoubleClick(event)}
+              />
+            ))}
+          </tbody>
+        </table>
+      </div>
+    );
+  }
+);
+
+GroupedEventsTable.displayName = 'GroupedEventsTable';
+
+export default GroupedEventsTable;

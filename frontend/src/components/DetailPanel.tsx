@@ -1,12 +1,15 @@
 import * as React from 'react';
 import { useState, useCallback } from 'react';
 import { MIDIMessage, MessageType } from '../types';
+import { GroupedEvent, EventType } from '../types/events';
 import DecodedView from './detail/DecodedView';
 import RawView from './detail/RawView';
 import ResizeHandle from './detail/ResizeHandle';
+import GroupedEventDecodedView from './detail/GroupedEventDecodedView';
 
 interface DetailPanelProps {
-  message: MIDIMessage | null;
+  message?: MIDIMessage | null;
+  event?: GroupedEvent | null;
   height: number;
   onHeightChange: (height: number) => void;
   onClose: () => void;
@@ -39,6 +42,13 @@ const ColorsByNoteType: Record<MessageType, string> = {
   Reset: 'bg-error',
 };
 
+const ColorsByEventType: Record<EventType, string> = {
+  Note: 'bg-success',
+  ControlChange: 'bg-primary',
+  PitchBend: 'bg-secondary',
+  ChannelPressure: 'bg-accent',
+};
+
 const ChevronDownIcon = () => (
   <svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
     <polyline points="6 9 12 15 18 9" />
@@ -47,6 +57,7 @@ const ChevronDownIcon = () => (
 
 const DetailPanel: React.FC<DetailPanelProps> = ({
   message,
+  event,
   height,
   onHeightChange,
   onClose,
@@ -63,9 +74,20 @@ const DetailPanel: React.FC<DetailPanelProps> = ({
     [height, onHeightChange]
   );
 
-  if (!message) {
+  // Show nothing if neither message nor event is provided
+  if (!message && !event) {
     return null;
   }
+
+  // Determine which color to use based on whether we have a message or event
+  const statusColor = message
+    ? ColorsByNoteType[message.Type]
+    : event
+    ? ColorsByEventType[event.eventType]
+    : 'bg-base-content/40';
+
+  // For grouped events, we don't have raw data, so hide the raw tab
+  const showRawTab = !!message;
 
   return (
     <div className="flex flex-col border-t border-subtle bg-base-100" style={{ height }}>
@@ -74,21 +96,28 @@ const DetailPanel: React.FC<DetailPanelProps> = ({
       {/* Header */}
       <div className="panel-header">
         <div className="flex items-center gap-3">
-          <span className={`status-dot-lg ${ColorsByNoteType[message.Type]}`} />
+          <span className={`status-dot-lg ${statusColor}`} />
           <div className="tab-container">
             <button
               className={`tab-pill ${activeTab === 'decoded' ? 'tab-pill-active' : 'tab-pill-inactive'}`}
               onClick={() => setActiveTab('decoded')}
             >
-              Decoded
+              {event ? 'Event Details' : 'Decoded'}
             </button>
-            <button
-              className={`tab-pill ${activeTab === 'raw' ? 'tab-pill-active' : 'tab-pill-inactive'}`}
-              onClick={() => setActiveTab('raw')}
-            >
-              Raw
-            </button>
+            {showRawTab && (
+              <button
+                className={`tab-pill ${activeTab === 'raw' ? 'tab-pill-active' : 'tab-pill-inactive'}`}
+                onClick={() => setActiveTab('raw')}
+              >
+                Raw
+              </button>
+            )}
           </div>
+          {event && (
+            <span className={`text-xs px-2 py-0.5 rounded ${event.state === 'active' ? 'bg-success/20 text-success' : 'bg-base-300'}`}>
+              {event.state === 'active' ? 'Active' : 'Completed'}
+            </span>
+          )}
         </div>
         <button
           className="p-1 hover:bg-subtle rounded transition-colors"
@@ -101,11 +130,15 @@ const DetailPanel: React.FC<DetailPanelProps> = ({
 
       {/* Content */}
       <div className="flex-1 overflow-auto">
-        {activeTab === 'decoded' ? (
-          <DecodedView message={message} />
-        ) : (
-          <RawView message={message} />
-        )}
+        {message ? (
+          activeTab === 'decoded' ? (
+            <DecodedView message={message} />
+          ) : (
+            <RawView message={message} />
+          )
+        ) : event ? (
+          <GroupedEventDecodedView event={event} />
+        ) : null}
       </div>
     </div>
   );

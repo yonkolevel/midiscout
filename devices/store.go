@@ -4,10 +4,16 @@ import (
 	"sync"
 )
 
+const (
+	// DefaultMaxMessages is the default maximum number of messages to keep
+	DefaultMaxMessages = 5000
+)
+
 // MidiDataStore holds MIDI messages organized by device.
 type MidiDataStore struct {
-	messages []MIDIMessage // Key is device ID
-	mu       sync.RWMutex  // Mutex for concurrent access
+	messages    []MIDIMessage // All stored messages
+	mu          sync.RWMutex  // Mutex for concurrent access
+	maxMessages int           // Maximum number of messages to keep (0 = unlimited)
 }
 
 type Filters struct {
@@ -19,19 +25,50 @@ type Filters struct {
 	ID       *int
 }
 
-// NewMidiDataStore creates a new MIDI data store.
+// NewMidiDataStore creates a new MIDI data store with default limits.
 func NewMidiDataStore() *MidiDataStore {
 	return &MidiDataStore{
-		messages: []MIDIMessage{},
+		messages:    []MIDIMessage{},
+		maxMessages: DefaultMaxMessages,
 	}
 }
 
+// SetMaxMessages sets the maximum number of messages to keep.
+// Set to 0 for unlimited (not recommended).
+func (store *MidiDataStore) SetMaxMessages(max int) {
+	store.mu.Lock()
+	defer store.mu.Unlock()
+	store.maxMessages = max
+}
+
 // AddMessage adds a new MIDI message to the store.
-func (store *MidiDataStore) AddMessage(message MIDIMessage) {
+// Returns the IDs of any messages that were trimmed due to the max limit.
+func (store *MidiDataStore) AddMessage(message MIDIMessage) []int {
 	store.mu.Lock()
 	defer store.mu.Unlock()
 
 	store.messages = append(store.messages, message)
+
+	// Trim oldest messages if we exceed the limit
+	var trimmedIDs []int
+	if store.maxMessages > 0 && len(store.messages) > store.maxMessages {
+		// Calculate how many to remove (remove 10% extra to avoid frequent trimming)
+		removeCount := len(store.messages) - store.maxMessages + (store.maxMessages / 10)
+		if removeCount > len(store.messages) {
+			removeCount = len(store.messages) - store.maxMessages
+		}
+
+		// Collect IDs of messages being removed
+		trimmedIDs = make([]int, removeCount)
+		for i := 0; i < removeCount; i++ {
+			trimmedIDs[i] = store.messages[i].ID
+		}
+
+		// Remove oldest messages
+		store.messages = store.messages[removeCount:]
+	}
+
+	return trimmedIDs
 }
 
 // GetMessagesByType returns all messages of a given type for a specific device.

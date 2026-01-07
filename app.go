@@ -48,6 +48,9 @@ func (a *App) startup(ctx context.Context) {
 	runtime.EventsOn(ctx, "clear_messages", func(data ...interface{}) {
 		runtime.LogDebug(ctx, "Clearing messages")
 		a.scout.DataStore.ClearAllMessages()
+		if a.scout.EventStore != nil {
+			a.scout.EventStore.ClearEvents()
+		}
 	})
 
 	runtime.EventsOn(ctx, "delete_messages", func(data ...interface{}) {

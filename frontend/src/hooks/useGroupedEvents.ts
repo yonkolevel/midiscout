@@ -1,0 +1,179 @@
+import { useState, useCallback, useRef, useEffect } from 'react';
+import { EventsOn } from '../../wailsjs/runtime';
+import {
+  GroupedEvent,
+  EventStartPayload,
+  EventUpdatePayload,
+  EventEndPayload,
+} from '../types/events';
+
+// Maximum number of completed events to keep (active events are always kept)
+const MAX_COMPLETED_EVENTS = 5000;
+
+interface UseGroupedEventsReturn {
+  events: GroupedEvent[];
+  activeCount: number;
+  clearEvents: () => void;
+  getEventById: (id: string) => GroupedEvent | undefined;
+}
+
+export function useGroupedEvents(): UseGroupedEventsReturn {
+  // Use Map for O(1) lookups during frequent updates
+  const eventsRef = useRef<Map<string, GroupedEvent>>(new Map());
+  const [events, setEvents] = useState<GroupedEvent[]>([]);
+  const [activeCount, setActiveCount] = useState(0);
+
+  // Batch updates for performance using requestAnimationFrame
+  const pendingUpdates = useRef<Map<string, Partial<GroupedEvent>>>(new Map());
+  const rafId = useRef<number | null>(null);
+
+  const flushUpdates = useCallback(() => {
+    if (pendingUpdates.current.size === 0 && eventsRef.current.size === events.length) {
+      return;
+    }
+
+    // Apply pending updates to the events map
+    pendingUpdates.current.forEach((update, id) => {
+      const existing = eventsRef.current.get(id);
+      if (existing) {
+        eventsRef.current.set(id, { ...existing, ...update });
+      }
+    });
+    pendingUpdates.current.clear();
+
+    // Trim old completed events if we exceed the limit
+    const allEvents = Array.from(eventsRef.current.values());
+    const activeEvents = allEvents.filter((e) => e.state === 'active');
+    const completedEvents = allEvents
+      .filter((e) => e.state === 'completed')
+      .sort((a, b) => b.startTime - a.startTime); // newest first
+
+    if (completedEvents.length > MAX_COMPLETED_EVENTS) {
+      // Remove oldest completed events
+      const toRemove = completedEvents.slice(MAX_COMPLETED_EVENTS);
+      toRemove.forEach((event) => eventsRef.current.delete(event.id));
+    }
+
+    // Convert to array for React state (sorted by start time descending - newest first)
+    const eventsArray = Array.from(eventsRef.current.values()).sort(
+      (a, b) => b.startTime - a.startTime
+    );
+    setEvents(eventsArray);
+    setActiveCount(activeEvents.length);
+  }, [events.length]);
+
+  const scheduleFlush = useCallback(() => {
+    if (rafId.current === null) {
+      rafId.current = requestAnimationFrame(() => {
+        flushUpdates();
+        rafId.current = null;
+      });
+    }
+  }, [flushUpdates]);
+
+  const handleEventStart = useCallback(
+    (payload: EventStartPayload) => {
+      const event: GroupedEvent = {
+        id: payload.id,
+        eventType: payload.eventType,
+        state: payload.state,
+        deviceId: payload.deviceId,
+        channel: payload.channel,
+        startTime: payload.startTime,
+        endTime: payload.endTime,
+        duration: payload.duration,
+        note: payload.note,
+        ccNumber: payload.ccNumber,
+        startValue: payload.startValue,
+        endValue: payload.endValue,
+        peakValue: payload.peakValue,
+        minValue: payload.minValue,
+        dataPoints: payload.dataPoints,
+        messageIds: payload.messageIds,
+      };
+      eventsRef.current.set(event.id, event);
+      scheduleFlush();
+    },
+    [scheduleFlush]
+  );
+
+  const handleEventUpdate = useCallback(
+    (payload: EventUpdatePayload) => {
+      const existing = eventsRef.current.get(payload.eventId);
+      if (!existing) return;
+
+      // Queue the update
+      const currentPending = pendingUpdates.current.get(payload.eventId) || {};
+      const currentDataPoints = currentPending.dataPoints || existing.dataPoints;
+      const currentMessageIds = currentPending.messageIds || existing.messageIds;
+
+      pendingUpdates.current.set(payload.eventId, {
+        ...currentPending,
+        dataPoints: [...currentDataPoints, payload.newDataPoint],
+        peakValue: payload.peakValue,
+        minValue: payload.minValue,
+        duration: payload.duration,
+        messageIds: [...currentMessageIds, payload.messageId],
+      });
+      scheduleFlush();
+    },
+    [scheduleFlush]
+  );
+
+  const handleEventEnd = useCallback(
+    (payload: EventEndPayload) => {
+      const existing = eventsRef.current.get(payload.eventId);
+      if (!existing) return;
+
+      // Apply end update directly to the map (important state change)
+      eventsRef.current.set(payload.eventId, {
+        ...existing,
+        state: 'completed',
+        endTime: payload.endTime,
+        endValue: payload.endValue,
+        duration: payload.duration,
+      });
+
+      // Remove any pending updates for this event
+      pendingUpdates.current.delete(payload.eventId);
+      scheduleFlush();
+    },
+    [scheduleFlush]
+  );
+
+  const eventsRegistered = useRef(false);
+
+  useEffect(() => {
+    // Only register once to avoid missing events during React Strict Mode remount
+    if (eventsRegistered.current) return;
+    eventsRegistered.current = true;
+
+    EventsOn('midi_event_start', handleEventStart);
+    EventsOn('midi_event_update', handleEventUpdate);
+    EventsOn('midi_event_end', handleEventEnd);
+
+    return () => {
+      if (rafId.current !== null) {
+        cancelAnimationFrame(rafId.current);
+      }
+    };
+  }, [handleEventStart, handleEventUpdate, handleEventEnd]);
+
+  const clearEvents = useCallback(() => {
+    eventsRef.current.clear();
+    pendingUpdates.current.clear();
+    setEvents([]);
+    setActiveCount(0);
+  }, []);
+
+  const getEventById = useCallback((id: string) => {
+    return eventsRef.current.get(id);
+  }, []);
+
+  return {
+    events,
+    activeCount,
+    clearEvents,
+    getEventById,
+  };
+}

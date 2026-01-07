@@ -2,16 +2,18 @@ import { useCallback, useEffect, useState, useMemo, useRef } from 'react';
 import './App.css';
 import FiltersBar from './components/FiltersBar';
 import SideNav from './components/SideNav';
-import MessagesTable from './components/MessagesTable';
 import Toolbar from './components/Toolbar';
 import DetailPanel from './components/DetailPanel';
+import { EventsDisplay } from './components/events';
 import { EventsEmit, EventsOff, EventsOn } from '../wailsjs/runtime';
 import { ExportMessagesJSON, ExportMessagesCSV } from '../wailsjs/go/main/App';
 import { Filter, MIDIDevice, MIDIMessage } from './types';
+import { ViewMode, GroupedEvent } from './types/events';
 import FeedbackModal from './components/FeedbackModal';
 import posthog from 'posthog-js';
 import { useSelection } from './hooks/useSelection';
 import { useLocalStorage } from './hooks/useLocalStorage';
+import { useGroupedEvents } from './hooks/useGroupedEvents';
 
 function App() {
   const [midiDevices, setMIDIDevices] = useState<MIDIDevice[]>([]);
@@ -19,10 +21,14 @@ function App() {
   const [selectedDevice, setSelectedDevice] = useState<string>();
   const [filter, setFilter] = useState<Filter>();
   const [detailMessage, setDetailMessage] = useState<MIDIMessage | null>(null);
+  const [detailEvent, setDetailEvent] = useState<GroupedEvent | null>(null);
   const [detailPanelHeight, setDetailPanelHeight] = useLocalStorage('midiscout-detail-height', 280);
   const [favorites, setFavorites] = useLocalStorage<string[]>('midiscout-favorites', []);
   const [sidebarCollapsed, setSidebarCollapsed] = useLocalStorage('midiscout-sidebar-collapsed', false);
+  const [viewMode, setViewMode] = useLocalStorage<ViewMode>('midiscout-view-mode', 'grouped');
   const selection = useSelection();
+  const eventSelection = useSelection<string>();
+  const groupedEvents = useGroupedEvents();
 
   const visibleMessages = useMemo(() => {
     let filtered = midiMessages;
@@ -52,6 +58,15 @@ function App() {
     setMidiMessages((messages) => [...messages, message]);
   }, []);
 
+  // Handle trimmed messages from backend (when max limit is reached)
+  const handleMessagesTrimmed = useCallback((trimmedIds: number[]) => {
+    if (!trimmedIds || trimmedIds.length === 0) return;
+    const idSet = new Set(trimmedIds);
+    setMidiMessages((messages) => messages.filter((m) => !idSet.has(m.ID)));
+    // Also clear selection for trimmed messages
+    selection.clearSelection();
+  }, [selection]);
+
   const eventsRegistered = useRef(false);
 
   useEffect(() => {
@@ -61,7 +76,8 @@ function App() {
 
     EventsOn('connected_devices', updateMIDIDevices);
     EventsOn('midi_message', updateMessage);
-  }, [updateMIDIDevices, updateMessage]);
+    EventsOn('midi_messages_trimmed', handleMessagesTrimmed);
+  }, [updateMIDIDevices, updateMessage, handleMessagesTrimmed]);
 
   useEffect(() => {
     posthog.init(import.meta.env.VITE_POSTHOG_API_KEY, {
@@ -91,7 +107,20 @@ function App() {
 
   const handleRowDoubleClick = useCallback((message: MIDIMessage) => {
     setDetailMessage(message);
+    setDetailEvent(null);
   }, []);
+
+  const handleEventDoubleClick = useCallback((event: GroupedEvent) => {
+    setDetailEvent(event);
+    setDetailMessage(null);
+  }, []);
+
+  const handleEventToggleSelection = useCallback(
+    (id: string, event?: React.MouseEvent) => {
+      eventSelection.toggleSelection(id, event);
+    },
+    [eventSelection]
+  );
 
   const handleExportJSON = useCallback(async () => {
     try {
@@ -119,11 +148,16 @@ function App() {
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key === 'a') {
         e.preventDefault();
-        selection.selectAll(visibleMessages);
+        if (viewMode === 'flat') {
+          selection.selectAll(visibleMessages);
+        }
+        // TODO: Add selectAll for grouped events
       }
       if (e.key === 'Escape') {
         selection.clearSelection();
+        eventSelection.clearSelection();
         setDetailMessage(null);
+        setDetailEvent(null);
       }
       if ((e.key === 'Delete' || e.key === 'Backspace') && selection.hasSelection) {
         e.preventDefault();
@@ -141,7 +175,7 @@ function App() {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [visibleMessages, selection, handleDeleteSelected, midiMessages]);
+  }, [visibleMessages, selection, eventSelection, handleDeleteSelected, midiMessages, viewMode]);
 
   return (
     <div id="App" className="h-screen bg-base-100">
@@ -173,8 +207,11 @@ function App() {
             onClearMessages={() => {
               EventsEmit('clear_messages');
               setMidiMessages([]);
+              groupedEvents.clearEvents();
               selection.clearSelection();
+              eventSelection.clearSelection();
               setDetailMessage(null);
+              setDetailEvent(null);
             }}
             onDeleteSelected={handleDeleteSelected}
             onExportJSON={handleExportJSON}
@@ -184,26 +221,44 @@ function App() {
             connectedDevices={midiDevices.length}
             totalDevices={midiDevices.length}
             messageCount={midiMessages.length}
+            viewMode={viewMode}
+            onViewModeChange={setViewMode}
+            activeEventCount={groupedEvents.activeCount}
           />
 
           <FiltersBar onFilterChange={setFilter} />
 
-          <MessagesTable
+          <EventsDisplay
+            viewMode={viewMode}
+            groupedEvents={groupedEvents.events}
+            selectedEventIds={eventSelection.selectedIds}
+            onToggleEventSelection={handleEventToggleSelection}
+            onEventDoubleClick={handleEventDoubleClick}
             messages={midiMessages}
             selectedDevice={selectedDevice}
             filter={filter}
-            selectedIds={selection.selectedIds}
-            onToggleSelection={selection.toggleSelection}
-            onRowDoubleClick={handleRowDoubleClick}
+            selectedMessageIds={selection.selectedIds}
+            onToggleMessageSelection={selection.toggleSelection}
+            onMessageDoubleClick={handleRowDoubleClick}
           />
 
-          {/* Detail Panel */}
+          {/* Detail Panel - for individual messages */}
           {detailMessage && (
             <DetailPanel
               message={detailMessage}
               height={detailPanelHeight}
               onHeightChange={setDetailPanelHeight}
               onClose={() => setDetailMessage(null)}
+            />
+          )}
+
+          {/* Detail Panel - for grouped events */}
+          {detailEvent && !detailMessage && (
+            <DetailPanel
+              event={detailEvent}
+              height={detailPanelHeight}
+              onHeightChange={setDetailPanelHeight}
+              onClose={() => setDetailEvent(null)}
             />
           )}
 

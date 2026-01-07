@@ -76,6 +76,7 @@ type Scout struct {
 	ConnectedDevices []string
 	ctx              context.Context
 	DataStore        *MidiDataStore
+	EventStore       *EventStore
 	IsListening      bool
 }
 
@@ -99,6 +100,7 @@ func NewScout() *Scout {
 
 func (s *Scout) Start(ctx context.Context) error {
 	s.ctx = ctx
+	s.EventStore = NewEventStore(ctx)
 
 	connected := make(chan DeviceEvent)
 	disconnected := make(chan DeviceEvent)
@@ -193,8 +195,14 @@ func (s *Scout) Start(ctx context.Context) error {
 						return
 					}
 
-					s.DataStore.AddMessage(midiMsg)
+					trimmedIDs := s.DataStore.AddMessage(midiMsg)
+					s.EventStore.ProcessMessage(midiMsg)
 					runtime.EventsEmit(s.ctx, "midi_message", &midiMsg)
+
+					// Notify frontend if messages were trimmed due to limit
+					if len(trimmedIDs) > 0 {
+						runtime.EventsEmit(s.ctx, "midi_messages_trimmed", trimmedIDs)
+					}
 				}, midi.UseSysEx())
 
 			case event := <-disconnected:
@@ -212,6 +220,9 @@ func (s *Scout) Start(ctx context.Context) error {
 }
 
 func (p *Scout) Stop() {
+	if p.EventStore != nil {
+		p.EventStore.Stop()
+	}
 	p.closeSession()
 }
 

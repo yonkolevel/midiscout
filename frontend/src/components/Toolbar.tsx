@@ -3,6 +3,7 @@ import TrashFill from './icons/TrashFill';
 import Export from './icons/Export';
 import ChevronDown from './icons/ChevronDown';
 import StatusIndicator from './toolbar/StatusIndicator';
+import { ViewMode } from '../types/events';
 
 interface IToolbarProps {
   onTogglePlay?: (isPlaying: boolean) => void;
@@ -15,6 +16,9 @@ interface IToolbarProps {
   connectedDevices?: number;
   totalDevices?: number;
   messageCount?: number;
+  viewMode?: ViewMode;
+  onViewModeChange?: (mode: ViewMode) => void;
+  activeEventCount?: number;
 }
 
 const PauseIcon = () => (
@@ -64,6 +68,46 @@ const ClearIcon = () => (
   </svg>
 );
 
+// Grouped view icon (stacked bars representing grouped events)
+const GroupedViewIcon = () => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    width={16}
+    height={16}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth={2}
+    strokeLinecap="round"
+    strokeLinejoin="round"
+  >
+    <rect x="3" y="3" width="18" height="6" rx="1" />
+    <rect x="3" y="11" width="18" height="6" rx="1" />
+  </svg>
+);
+
+// Flat view icon (list of individual items)
+const FlatViewIcon = () => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    width={16}
+    height={16}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth={2}
+    strokeLinecap="round"
+    strokeLinejoin="round"
+  >
+    <line x1="8" y1="6" x2="21" y2="6" />
+    <line x1="8" y1="12" x2="21" y2="12" />
+    <line x1="8" y1="18" x2="21" y2="18" />
+    <circle cx="4" cy="6" r="1" fill="currentColor" />
+    <circle cx="4" cy="12" r="1" fill="currentColor" />
+    <circle cx="4" cy="18" r="1" fill="currentColor" />
+  </svg>
+);
+
 
 const Toolbar: React.FunctionComponent<IToolbarProps> = ({
   onTogglePlay,
@@ -76,6 +120,9 @@ const Toolbar: React.FunctionComponent<IToolbarProps> = ({
   connectedDevices = 0,
   totalDevices = 0,
   messageCount = 0,
+  viewMode = 'grouped',
+  onViewModeChange,
+  activeEventCount = 0,
 }) => {
   const [isPlaying, setIsPlaying] = useState(true);
   const [showExportMenu, setShowExportMenu] = useState(false);
@@ -148,6 +195,34 @@ const Toolbar: React.FunctionComponent<IToolbarProps> = ({
             </button>
             <span className="text-xs text-error ml-1">({selectionCount})</span>
           </>
+        )}
+
+        <div className="toolbar-divider" />
+
+        {/* View mode toggle */}
+        <div className="flex items-center rounded-md border border-subtle bg-base-200">
+          <button
+            className={`toolbar-btn ${viewMode === 'grouped' ? 'toolbar-btn-active' : ''}`}
+            onClick={() => onViewModeChange?.('grouped')}
+            title="Grouped view - Shows related MIDI events together"
+          >
+            <GroupedViewIcon />
+          </button>
+          <button
+            className={`toolbar-btn ${viewMode === 'flat' ? 'toolbar-btn-active' : ''}`}
+            onClick={() => onViewModeChange?.('flat')}
+            title="Flat view - Shows individual MIDI messages"
+          >
+            <FlatViewIcon />
+          </button>
+        </div>
+
+        {/* Active events indicator */}
+        {viewMode === 'grouped' && activeEventCount > 0 && (
+          <span className="text-xs text-success ml-2 flex items-center gap-1">
+            <span className="w-2 h-2 rounded-full bg-success animate-pulse" />
+            {activeEventCount} active
+          </span>
         )}
       </div>
 
