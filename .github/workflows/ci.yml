@@ -44,7 +44,7 @@ jobs:
         env:
           CGO_ENABLED: 1
         with:
-          sign: ${{ matrix.build.os == 'macos-latest' }}
+          sign: ${{ startsWith(matrix.build.platform, 'darwin') }}
           nsis: false
           build-name: ${{ matrix.build.name }}
           build-platform: ${{ matrix.build.platform }}
