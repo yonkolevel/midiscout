@@ -23,7 +23,7 @@ jobs:
             os: 'windows-latest'
           - name: 'MIDIScout'
             platform: 'darwin/universal'
-            os: 'macos-15-intel'  # Intel runner - bless command fails on Apple Silicon
+            os: 'macos-15-intel'
 
     runs-on: ${{ matrix.build.os }}
     permissions:
@@ -43,35 +43,84 @@ jobs:
         id: build
         env:
           CGO_ENABLED: 1
-          APPLE_USERNAME: ${{ secrets.APPLE_USERNAME }}
-          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
         with:
-          sign: ${{ startsWith(matrix.build.platform, 'darwin') }}
+          sign: false
           nsis: false
           build-name: ${{ matrix.build.name }}
           build-platform: ${{ matrix.build.platform }}
-          package: true
+          package: false
           go-version: '1.21.3'
-          sign-macos-app-id: 'midiscout.com.yonkolevel'
-          sign-macos-apple-password: ${{ secrets.APPLE_PASSWORD }}
-          sign-macos-app-cert: ${{ secrets.APPLE_DEVELOPER_CERTIFICATE_P12_BASE64 }}
-          sign-macos-app-cert-password: ${{ secrets.APPLE_DEVELOPER_CERTIFICATE_PASSWORD }}
-          sign-macos-installer-id: 'midiscout.com.yonkolevel'
-          sign-macos-installer-cert: ${{ secrets.APPLE_DEVELOPER_CERTIFICATE_P12_BASE64 }}
-          sign-macos-installer-cert-password: ${{ secrets.APPLE_DEVELOPER_CERTIFICATE_PASSWORD }}
 
-      - name: Notarize macOS app
+      # macOS: Import certificate, sign, notarize, and create DMG
+      - name: Import Code Signing Certificate
+        if: startsWith(matrix.build.platform, 'darwin')
+        uses: Apple-Actions/import-codesign-certs@v1
+        with:
+          p12-file-base64: ${{ secrets.APPLE_DEVELOPER_CERTIFICATE_P12_BASE64 }}
+          p12-password: ${{ secrets.APPLE_DEVELOPER_CERTIFICATE_PASSWORD }}
+
+      - name: Sign macOS App
+        if: startsWith(matrix.build.platform, 'darwin')
+        run: |
+          echo "Signing app..."
+          codesign --deep --force --verify --verbose \
+            --sign "Developer ID Application: Yonko Level Ltd (XTWN7MS58G)" \
+            --options runtime \
+            --entitlements ./build/darwin/entitlements.plist \
+            ./build/bin/MIDIScout.app
+          echo "Verifying signature..."
+          codesign --verify --verbose ./build/bin/MIDIScout.app
+
+      - name: Create ZIP for notarization
+        if: startsWith(matrix.build.platform, 'darwin')
+        run: |
+          cd ./build/bin
+          ditto -c -k --keepParent MIDIScout.app MIDIScout.app.zip
+          echo "Created MIDIScout.app.zip"
+
+      - name: Notarize macOS App
         if: startsWith(matrix.build.platform, 'darwin')
         env:
           APPLE_USERNAME: ${{ secrets.APPLE_USERNAME }}
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
         run: |
-          echo "Notarizing DMG with notarytool..."
-          xcrun notarytool submit ./build/bin/MIDIScout.dmg \
+          echo "Submitting for notarization..."
+          xcrun notarytool submit ./build/bin/MIDIScout.app.zip \
             --apple-id "$APPLE_USERNAME" \
             --password "$APPLE_PASSWORD" \
             --team-id "XTWN7MS58G" \
             --wait
-          echo "Stapling notarization ticket..."
-          xcrun stapler staple ./build/bin/MIDIScout.dmg
+          echo "Stapling notarization ticket to app..."
+          xcrun stapler staple ./build/bin/MIDIScout.app
           echo "Notarization complete!"
+
+      - name: Re-create ZIP after stapling
+        if: startsWith(matrix.build.platform, 'darwin')
+        run: |
+          cd ./build/bin
+          rm MIDIScout.app.zip
+          ditto -c -k --keepParent MIDIScout.app MIDIScout.app.zip
+          echo "Created notarized MIDIScout.app.zip"
+
+      - name: Upload macOS Artifact
+        if: startsWith(matrix.build.platform, 'darwin')
+        uses: actions/upload-artifact@v4
+        with:
+          name: MIDIScout-macOS
+          path: ./build/bin/MIDIScout.app.zip
+
+      - name: Upload Windows Artifact
+        if: matrix.build.platform == 'windows/amd64'
+        uses: actions/upload-artifact@v4
+        with:
+          name: MIDIScout-Windows
+          path: ./build/bin/MIDIScout.exe
+
+      - name: Create Release
+        uses: softprops/action-gh-release@v1
+        if: startsWith(github.ref, 'refs/tags/')
+        with:
+          files: |
+            ./build/bin/MIDIScout.app.zip
+            ./build/bin/MIDIScout.exe
+          fail_on_unmatched_files: false
