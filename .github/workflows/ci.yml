@@ -109,11 +109,9 @@ jobs:
           name: MIDIScout-macOS
           path: ./build/bin/MIDIScout.app.zip
 
-      - name: List Windows build output
+      - name: Rename Windows exe
         if: matrix.build.platform == 'windows/amd64'
-        run: |
-          echo "Contents of build/bin:"
-          ls -la ./build/bin/ || dir .\build\bin\
+        run: mv ./build/bin/MIDIScout ./build/bin/MIDIScout.exe
         shell: bash
 
       - name: Upload Windows Artifact
