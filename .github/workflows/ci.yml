@@ -39,7 +39,7 @@ jobs:
           echo "VITE_POSTHOG_API_KEY=${{ secrets.VITE_POSTHOG_API_KEY }}" > ./frontend/.env
 
       - name: Build wails
-        uses: dAppServer/wails-build-action@main
+        uses: Snider/build@main
         id: build
         env:
           CGO_ENABLED: 1
