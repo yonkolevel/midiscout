@@ -10,6 +10,7 @@ import {
   formatMTC,
   toHex,
 } from '../../utils/midiNames';
+import { decodeSysEx } from '../../utils/sysexDecoder';
 
 interface DecodedViewProps {
   message: MIDIMessage;
@@ -133,19 +134,60 @@ const DecodedView: React.FC<DecodedViewProps> = ({ message }) => {
           />
         );
 
-      case MessageType.SysEx:
+      case MessageType.SysEx: {
+        const decoded = decodeSysEx(message.Data);
         return (
-          <InfoRow
-            label="Data"
-            value={
-              <div className="font-mono text-xs">
-                {message.Data
-                  ? `${message.Data.length} bytes: ${message.Data.slice(0, 16).map((b) => toHex(b)).join(' ')}${message.Data.length > 16 ? '...' : ''}`
-                  : 'No data'}
-              </div>
-            }
-          />
+          <>
+            <InfoRow
+              label="Manufacturer"
+              value={
+                <span>
+                  <span className="font-medium">{decoded.manufacturer}</span>
+                  <span className="text-base-content/50 ml-2 font-mono text-xs">
+                    ({decoded.manufacturerId})
+                  </span>
+                </span>
+              }
+            />
+            {decoded.deviceId !== undefined && (
+              <InfoRow
+                label="Device ID"
+                value={<span className="font-mono">{decoded.deviceId}</span>}
+              />
+            )}
+            <InfoRow
+              label="Message"
+              value={
+                <span>
+                  <span className="font-medium">{decoded.messageType}</span>
+                  {decoded.messageCategory === 'universal' && (
+                    <span className="ml-2 px-1.5 py-0.5 text-xs bg-primary/10 text-primary rounded">
+                      Universal
+                    </span>
+                  )}
+                </span>
+              }
+            />
+            {decoded.details && decoded.details.map((detail, i) => (
+              <InfoRow
+                key={i}
+                label={detail.label}
+                value={<span className="font-mono text-sm">{detail.value}</span>}
+              />
+            ))}
+            <InfoRow
+              label="Raw Data"
+              value={
+                <div className="font-mono text-xs text-base-content/70">
+                  {message.Data
+                    ? `${message.Data.length} bytes: ${message.Data.slice(0, 12).map((b) => toHex(b)).join(' ')}${message.Data.length > 12 ? '...' : ''}`
+                    : 'No data'}
+                </div>
+              }
+            />
+          </>
         );
+      }
 
       case MessageType.SongPosition:
         return (

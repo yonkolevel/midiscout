@@ -33,7 +33,11 @@ const DataRow: React.FC<{ label: string; hex: string; binary: string; decimal: n
 );
 
 const RawView: React.FC<RawViewProps> = ({ message }) => {
-  const statusByte = (STATUS_BYTES[message.Type] || 0x80) + (message.Channel - 1);
+  // System messages (Channel=0) don't add channel offset to status byte
+  const isSystemMessage = message.Channel === 0;
+  const statusByte = isSystemMessage
+    ? STATUS_BYTES[message.Type] || 0xf0
+    : (STATUS_BYTES[message.Type] || 0x80) + (message.Channel - 1);
 
   const getDataBytes = (): { label: string; value: number }[] => {
     switch (message.Type) {
@@ -54,6 +58,15 @@ const RawView: React.FC<RawViewProps> = ({ message }) => {
           { label: 'LSB', value: message.Note & 0x7f },
           { label: 'MSB', value: (message.Note >> 7) & 0x7f },
         ];
+      case MessageType.SysEx:
+        // SysEx data is variable length, show all bytes from Data array
+        if (message.Data && message.Data.length > 0) {
+          return message.Data.map((b, i) => ({
+            label: `Byte ${i + 1}`,
+            value: b,
+          }));
+        }
+        return [];
       default:
         return [{ label: 'Data', value: message.Note }];
     }

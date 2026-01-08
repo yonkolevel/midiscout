@@ -2,6 +2,15 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+## Development Workflow
+
+Always follow TDG (Test-Driven Development) principles when implementing features or fixing bugs. Use the `/skills tdg` skill at the start of development tasks.
+
+**Testing:**
+- Write tests before or alongside implementation code
+- Run `npm run test` (frontend) to verify changes
+- All new utilities should have corresponding `.test.ts` files
+
 ## Build & Development Commands
 
 ```bash

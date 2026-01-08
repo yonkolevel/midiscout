@@ -53,7 +53,7 @@ type MIDIMessage struct {
 	Note      int     `json:"Note"`      // Note number, CC number, program number, etc.
 	Velocity  int     `json:"Velocity"`  // Velocity, CC value, pressure, etc.
 	ID        int     `json:"ID"`        // Sequential message ID
-	Data      []byte  `json:"Data"`      // Raw data for SysEx
+	Data      []int   `json:"Data"`      // Raw data for SysEx (as int array for JSON compatibility)
 	Value     int     `json:"Value"`     // Generic value field (pitch bend, song position, etc.)
 	Timestamp int32   `json:"Timestamp"` // Timestamp in milliseconds
 }
@@ -164,7 +164,12 @@ func (s *Scout) Start(ctx context.Context) error {
 
 					// System Exclusive
 					case msg.GetSysEx(&bt):
-						midiMsg = MIDIMessage{Type: SysEx, Channel: 0, DeviceID: deviceID, Note: 0, Velocity: 0, ID: messageID, Data: bt, Timestamp: timestampms}
+						// Convert []byte to []int for JSON serialization (Go's []byte becomes base64 in JSON)
+						intData := make([]int, len(bt))
+						for i, b := range bt {
+							intData[i] = int(b)
+						}
+						midiMsg = MIDIMessage{Type: SysEx, Channel: 0, DeviceID: deviceID, Note: 0, Velocity: 0, ID: messageID, Data: intData, Timestamp: timestampms}
 
 					// System Common Messages
 					case msg.GetSPP(&spp):
