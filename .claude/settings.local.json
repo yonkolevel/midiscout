@@ -9,7 +9,10 @@
       "Bash(wails build:*)",
       "WebFetch(domain:github.com)",
       "Bash(gh run list:*)",
-      "Bash(gh run view:*)"
+      "Bash(gh run view:*)",
+      "WebSearch",
+      "Bash(node scripts/migrate-tasks.js:*)",
+      "Bash(node scripts/cleanup-body-metadata.js:*)"
     ]
   }
 }

@@ -3,10 +3,11 @@ import { useState } from 'react';
 
 interface TreeSectionProps {
   title: string;
-  icon: React.ReactNode;
+  icon?: React.ReactNode;
   defaultExpanded?: boolean;
   children: React.ReactNode;
   count?: number;
+  nested?: boolean;
 }
 
 const ChevronIcon: React.FC<{ expanded: boolean }> = ({ expanded }) => (
@@ -29,23 +30,24 @@ const TreeSection: React.FC<TreeSectionProps> = ({
   defaultExpanded = true,
   children,
   count,
+  nested = false,
 }) => {
   const [expanded, setExpanded] = useState(defaultExpanded);
 
   return (
-    <div className="mb-1">
+    <div className={nested ? 'ml-2' : 'mb-1'}>
       <button
-        className="tree-section-header w-full"
+        className={`tree-section-header w-full ${nested ? 'py-1' : ''}`}
         onClick={() => setExpanded(!expanded)}
       >
         <ChevronIcon expanded={expanded} />
-        <span className="tree-node-icon text-base-content/60">{icon}</span>
-        <span className="flex-1 text-left">{title}</span>
+        {icon && <span className="tree-node-icon text-base-content/60">{icon}</span>}
+        <span className={`flex-1 text-left ${nested ? 'text-xs' : ''}`}>{title}</span>
         {count !== undefined && (
           <span className="text-base-content/40">{count}</span>
         )}
       </button>
-      {expanded && <div className="ml-2">{children}</div>}
+      {expanded && <div className={nested ? 'ml-2' : 'ml-2'}>{children}</div>}
     </div>
   );
 };

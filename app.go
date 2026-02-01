@@ -213,3 +213,38 @@ func (a *App) ExportMessagesCSV() (string, error) {
 
 	return filepath, nil
 }
+
+// EnableVirtualDestination creates a virtual MIDI port that other apps can send to
+func (a *App) EnableVirtualDestination() error {
+	return a.scout.EnableVirtualDestination()
+}
+
+// DisableVirtualDestination closes the virtual MIDI port
+func (a *App) DisableVirtualDestination() {
+	a.scout.DisableVirtualDestination()
+}
+
+// IsVirtualDestinationEnabled returns whether the virtual destination is enabled
+func (a *App) IsVirtualDestinationEnabled() bool {
+	return a.scout.IsVirtualDestinationEnabled()
+}
+
+// GetOutputPorts returns a list of available MIDI output port names
+func (a *App) GetOutputPorts() []string {
+	return a.scout.GetOutputPorts()
+}
+
+// SpyOnOutput starts monitoring MIDI sent to an output port
+func (a *App) SpyOnOutput(outputName string) error {
+	return a.scout.SpyOnOutput(outputName)
+}
+
+// UnspyOutput stops monitoring an output port
+func (a *App) UnspyOutput(outputName string) {
+	a.scout.UnspyOutput(outputName)
+}
+
+// GetSpyingOutputs returns the list of outputs currently being monitored
+func (a *App) GetSpyingOutputs() []string {
+	return a.scout.GetSpyingOutputs()
+}

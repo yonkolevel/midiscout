@@ -18,6 +18,12 @@ interface SideNavProps {
   onSelectedDeviceChange?: (device: string | undefined) => void;
   onToggleFavorite?: (deviceId: string) => void;
   onToggleCollapse?: () => void;
+  // Virtual destination and output spy props
+  isVirtualEnabled?: boolean;
+  onToggleVirtual?: (enabled: boolean) => void;
+  outputPorts?: string[];
+  spyingOutputs?: string[];
+  onToggleSpyOutput?: (outputName: string, enabled: boolean) => void;
 }
 
 const StarIcon = () => (
@@ -48,6 +54,13 @@ const CollapseIcon: React.FC<{ collapsed: boolean }> = ({ collapsed }) => (
   </svg>
 );
 
+const SourceIcon = () => (
+  <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+    <circle cx="12" cy="12" r="3" />
+    <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83" />
+  </svg>
+);
+
 const SideNav: React.FunctionComponent<SideNavProps> = ({
   devices,
   favorites,
@@ -56,6 +69,11 @@ const SideNav: React.FunctionComponent<SideNavProps> = ({
   onSelectedDeviceChange,
   onToggleFavorite,
   onToggleCollapse,
+  isVirtualEnabled = false,
+  onToggleVirtual,
+  outputPorts = [],
+  spyingOutputs = [],
+  onToggleSpyOutput,
 }) => {
   const favoriteDevices = useMemo(
     () => devices.filter((d) => favorites.includes(d.id)),
@@ -143,6 +161,48 @@ const SideNav: React.FunctionComponent<SideNavProps> = ({
       </div>
 
       <div className="flex-1 overflow-y-auto py-2">
+        {/* Sources Section */}
+        <TreeSection
+          title="Sources"
+          icon={<SourceIcon />}
+          defaultExpanded={true}
+        >
+          {/* Virtual Destination */}
+          <label className="flex items-center gap-2 px-3 py-1.5 hover:bg-subtle cursor-pointer">
+            <input
+              type="checkbox"
+              className="checkbox checkbox-xs checkbox-primary"
+              checked={isVirtualEnabled}
+              onChange={(e) => onToggleVirtual?.(e.target.checked)}
+            />
+            <span className="text-xs">Act as destination for other programs</span>
+          </label>
+
+          {/* Spy on Outputs */}
+          {outputPorts.length > 0 && (
+            <TreeSection
+              title="Spy on output to destinations"
+              defaultExpanded={true}
+              nested
+            >
+              {outputPorts.map((port) => (
+                <label
+                  key={port}
+                  className="flex items-center gap-2 px-3 py-1.5 hover:bg-subtle cursor-pointer"
+                >
+                  <input
+                    type="checkbox"
+                    className="checkbox checkbox-xs checkbox-primary"
+                    checked={spyingOutputs.includes(port)}
+                    onChange={(e) => onToggleSpyOutput?.(port, e.target.checked)}
+                  />
+                  <span className="text-xs truncate" title={port}>{port}</span>
+                </label>
+              ))}
+            </TreeSection>
+          )}
+        </TreeSection>
+
         {/* Favorites Section */}
         {favoriteDevices.length > 0 && (
           <TreeSection

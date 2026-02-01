@@ -6,7 +6,17 @@ import Toolbar from './components/Toolbar';
 import DetailPanel from './components/DetailPanel';
 import { EventsDisplay } from './components/events';
 import { EventsEmit, EventsOff, EventsOn } from '../wailsjs/runtime';
-import { ExportMessagesJSON, ExportMessagesCSV } from '../wailsjs/go/main/App';
+import {
+  ExportMessagesJSON,
+  ExportMessagesCSV,
+  EnableVirtualDestination,
+  DisableVirtualDestination,
+  IsVirtualDestinationEnabled,
+  GetOutputPorts,
+  SpyOnOutput,
+  UnspyOutput,
+  GetSpyingOutputs,
+} from '../wailsjs/go/main/App';
 import { Filter, MIDIDevice, MIDIMessage } from './types';
 import { ViewMode, GroupedEvent } from './types/events';
 import FeedbackModal from './components/FeedbackModal';
@@ -29,6 +39,11 @@ function App() {
   const selection = useSelection();
   const eventSelection = useSelection<string>();
   const groupedEvents = useGroupedEvents();
+
+  // Virtual destination and output spy state
+  const [isVirtualEnabled, setIsVirtualEnabled] = useState(false);
+  const [outputPorts, setOutputPorts] = useState<string[]>([]);
+  const [spyingOutputs, setSpyingOutputs] = useState<string[]>([]);
 
   const visibleMessages = useMemo(() => {
     let filtered = midiMessages;
@@ -85,6 +100,81 @@ function App() {
     });
 
     posthog.capture('homepage_viewed');
+  }, []);
+
+  // Load virtual destination and output ports state on mount
+  useEffect(() => {
+    const loadSourcesState = async () => {
+      try {
+        const virtualEnabled = await IsVirtualDestinationEnabled();
+        setIsVirtualEnabled(virtualEnabled);
+
+        const ports = await GetOutputPorts();
+        setOutputPorts(ports || []);
+
+        const spying = await GetSpyingOutputs();
+        setSpyingOutputs(spying || []);
+      } catch (error) {
+        console.error('Failed to load sources state:', error);
+      }
+    };
+
+    loadSourcesState();
+
+    // Listen for backend events
+    EventsOn('virtual_enabled', (enabled: boolean) => {
+      setIsVirtualEnabled(enabled);
+    });
+    EventsOn('spy_started', (outputName: string) => {
+      setSpyingOutputs((prev) => [...prev, outputName]);
+    });
+    EventsOn('spy_stopped', (outputName: string) => {
+      setSpyingOutputs((prev) => prev.filter((n) => n !== outputName));
+    });
+
+    return () => {
+      EventsOff('virtual_enabled');
+      EventsOff('spy_started');
+      EventsOff('spy_stopped');
+    };
+  }, []);
+
+  // Refresh output ports when devices change
+  useEffect(() => {
+    const refreshOutputPorts = async () => {
+      try {
+        const ports = await GetOutputPorts();
+        setOutputPorts(ports || []);
+      } catch (error) {
+        console.error('Failed to refresh output ports:', error);
+      }
+    };
+    refreshOutputPorts();
+  }, [midiDevices]);
+
+  const handleToggleVirtual = useCallback(async (enabled: boolean) => {
+    try {
+      if (enabled) {
+        await EnableVirtualDestination();
+      } else {
+        await DisableVirtualDestination();
+      }
+      setIsVirtualEnabled(enabled);
+    } catch (error) {
+      console.error('Failed to toggle virtual destination:', error);
+    }
+  }, []);
+
+  const handleToggleSpyOutput = useCallback(async (outputName: string, enabled: boolean) => {
+    try {
+      if (enabled) {
+        await SpyOnOutput(outputName);
+      } else {
+        await UnspyOutput(outputName);
+      }
+    } catch (error) {
+      console.error('Failed to toggle spy output:', error);
+    }
   }, []);
 
   const handleDeleteSelected = useCallback(() => {
@@ -194,6 +284,11 @@ function App() {
             onSelectedDeviceChange={setSelectedDevice}
             onToggleFavorite={handleToggleFavorite}
             onToggleCollapse={() => setSidebarCollapsed(!sidebarCollapsed)}
+            isVirtualEnabled={isVirtualEnabled}
+            onToggleVirtual={handleToggleVirtual}
+            outputPorts={outputPorts}
+            spyingOutputs={spyingOutputs}
+            onToggleSpyOutput={handleToggleSpyOutput}
           />
         </aside>
 
