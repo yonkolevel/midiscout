@@ -88,6 +88,12 @@ type Scout struct {
 	VirtualIn        drivers.In
 	IsVirtualEnabled bool
 
+	// Virtual output
+	VirtualOut          drivers.Out
+	virtualOutSendFunc  func(midi.Message) error
+	IsVirtualOutEnabled bool
+	virtualOutLock      sync.Mutex
+
 	// Output spies
 	OutputSpies   map[string]*OutputSpy
 	outputSpyLock sync.RWMutex
@@ -102,6 +108,9 @@ func must(err error) {
 func (s *Scout) closeSession() error {
 	// Clean up virtual destination
 	s.DisableVirtualDestination()
+
+	// Clean up virtual output
+	s.DisableVirtualOutput()
 
 	// Clean up all output spies
 	for name := range s.OutputSpies {
@@ -561,4 +570,110 @@ func (s *Scout) GetSpyingOutputs() []string {
 // IsVirtualDestinationEnabled returns whether the virtual destination is enabled
 func (s *Scout) IsVirtualDestinationEnabled() bool {
 	return s.IsVirtualEnabled
+}
+
+// EnableVirtualOutput creates a virtual MIDI output port that appears as a MIDI input source in other apps
+func (s *Scout) EnableVirtualOutput() error {
+	s.virtualOutLock.Lock()
+	defer s.virtualOutLock.Unlock()
+
+	if s.IsVirtualOutEnabled {
+		return nil // Already enabled
+	}
+
+	virtualOut, err := s.Driver.OpenVirtualOut("MIDIScout Output")
+	if err != nil {
+		s.emitter.LogError("Failed to create virtual MIDI output port: " + err.Error())
+		return err
+	}
+
+	sendFunc, err2 := midi.SendTo(virtualOut)
+	if err2 != nil {
+		virtualOut.Close()
+		s.emitter.LogError("Failed to initialize MIDI output sender: " + err2.Error())
+		return err2
+	}
+
+	s.VirtualOut = virtualOut
+	s.virtualOutSendFunc = sendFunc
+	s.IsVirtualOutEnabled = true
+
+	s.emitter.LogInfo("Virtual MIDI output enabled: MIDIScout Output")
+	s.emitter.Emit("virtual_output_enabled", true)
+	return nil
+}
+
+// DisableVirtualOutput closes the virtual MIDI output port
+func (s *Scout) DisableVirtualOutput() {
+	s.virtualOutLock.Lock()
+	defer s.virtualOutLock.Unlock()
+
+	if !s.IsVirtualOutEnabled || s.VirtualOut == nil {
+		return
+	}
+
+	s.VirtualOut.Close()
+	s.VirtualOut = nil
+	s.virtualOutSendFunc = nil
+	s.IsVirtualOutEnabled = false
+
+	s.emitter.LogInfo("Virtual MIDI output disabled")
+	s.emitter.Emit("virtual_output_enabled", false)
+}
+
+// IsVirtualOutputEnabled returns whether the virtual output is enabled
+func (s *Scout) IsVirtualOutputEnabled() bool {
+	return s.IsVirtualOutEnabled
+}
+
+// sendVirtualOut sends a MIDI message through the virtual output port
+func (s *Scout) sendVirtualOut(msg midi.Message) error {
+	s.virtualOutLock.Lock()
+	defer s.virtualOutLock.Unlock()
+
+	if !s.IsVirtualOutEnabled || s.virtualOutSendFunc == nil {
+		return fmt.Errorf("virtual output is not enabled")
+	}
+
+	return s.virtualOutSendFunc(msg)
+}
+
+// SendNoteOn sends a NoteOn message through the virtual output (channel is 1-based)
+func (s *Scout) SendNoteOn(channel, key, velocity uint8) error {
+	return s.sendVirtualOut(midi.NoteOn(channel-1, key, velocity))
+}
+
+// SendNoteOff sends a NoteOff message through the virtual output (channel is 1-based)
+func (s *Scout) SendNoteOff(channel, key uint8) error {
+	return s.sendVirtualOut(midi.NoteOff(channel-1, key))
+}
+
+// SendControlChange sends a ControlChange message through the virtual output (channel is 1-based)
+func (s *Scout) SendControlChange(channel, controller, value uint8) error {
+	return s.sendVirtualOut(midi.ControlChange(channel-1, controller, value))
+}
+
+// SendProgramChange sends a ProgramChange message through the virtual output (channel is 1-based)
+func (s *Scout) SendProgramChange(channel, program uint8) error {
+	return s.sendVirtualOut(midi.ProgramChange(channel-1, program))
+}
+
+// SendPitchBend sends a PitchBend message through the virtual output (channel is 1-based)
+func (s *Scout) SendPitchBend(channel uint8, value int16) error {
+	return s.sendVirtualOut(midi.Pitchbend(channel-1, value))
+}
+
+// SendAfterTouch sends a ChannelPressure/AfterTouch message through the virtual output (channel is 1-based)
+func (s *Scout) SendAfterTouch(channel, pressure uint8) error {
+	return s.sendVirtualOut(midi.AfterTouch(channel-1, pressure))
+}
+
+// SendPolyAfterTouch sends a PolyAfterTouch message through the virtual output (channel is 1-based)
+func (s *Scout) SendPolyAfterTouch(channel, key, pressure uint8) error {
+	return s.sendVirtualOut(midi.PolyAfterTouch(channel-1, key, pressure))
+}
+
+// SendSysEx sends a SysEx message through the virtual output (data should NOT include F0/F7 framing)
+func (s *Scout) SendSysEx(data []byte) error {
+	return s.sendVirtualOut(midi.SysEx(data))
 }

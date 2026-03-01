@@ -4,7 +4,11 @@ import {devices} from '../models';
 
 export function DisableVirtualDestination():Promise<void>;
 
+export function DisableVirtualOutput():Promise<void>;
+
 export function EnableVirtualDestination():Promise<void>;
+
+export function EnableVirtualOutput():Promise<void>;
 
 export function ExportMessagesCSV():Promise<string>;
 
@@ -17,6 +21,24 @@ export function GetOutputPorts():Promise<Array<string>>;
 export function GetSpyingOutputs():Promise<Array<string>>;
 
 export function IsVirtualDestinationEnabled():Promise<boolean>;
+
+export function IsVirtualOutputEnabled():Promise<boolean>;
+
+export function SendAfterTouch(arg1:number,arg2:number):Promise<void>;
+
+export function SendControlChange(arg1:number,arg2:number,arg3:number):Promise<void>;
+
+export function SendNoteOff(arg1:number,arg2:number):Promise<void>;
+
+export function SendNoteOn(arg1:number,arg2:number,arg3:number):Promise<void>;
+
+export function SendPitchBend(arg1:number,arg2:number):Promise<void>;
+
+export function SendPolyAfterTouch(arg1:number,arg2:number,arg3:number):Promise<void>;
+
+export function SendProgramChange(arg1:number,arg2:number):Promise<void>;
+
+export function SendSysEx(arg1:Array<number>):Promise<void>;
 
 export function SpyOnOutput(arg1:string):Promise<void>;
 

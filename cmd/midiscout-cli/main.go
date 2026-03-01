@@ -22,6 +22,8 @@ func main() {
 		runExport(os.Args[2:])
 	case "virtual":
 		runVirtual(os.Args[2:])
+	case "send":
+		runSend(os.Args[2:])
 	case "spy":
 		runSpy(os.Args[2:])
 	case "version":
@@ -46,6 +48,7 @@ Commands:
   listen      Stream MIDI messages as JSONL (long-running, until Ctrl+C)
   export      Capture messages for a duration, then output as JSON or CSV
   virtual     Enable virtual MIDI destination and stream messages
+  send        Send a MIDI message via virtual output port
   spy         Spy on output ports / list available outputs
   version     Print version
 

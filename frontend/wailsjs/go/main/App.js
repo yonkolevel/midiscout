@@ -6,8 +6,16 @@ export function DisableVirtualDestination() {
   return window['go']['main']['App']['DisableVirtualDestination']();
 }
 
+export function DisableVirtualOutput() {
+  return window['go']['main']['App']['DisableVirtualOutput']();
+}
+
 export function EnableVirtualDestination() {
   return window['go']['main']['App']['EnableVirtualDestination']();
+}
+
+export function EnableVirtualOutput() {
+  return window['go']['main']['App']['EnableVirtualOutput']();
 }
 
 export function ExportMessagesCSV() {
@@ -32,6 +40,42 @@ export function GetSpyingOutputs() {
 
 export function IsVirtualDestinationEnabled() {
   return window['go']['main']['App']['IsVirtualDestinationEnabled']();
+}
+
+export function IsVirtualOutputEnabled() {
+  return window['go']['main']['App']['IsVirtualOutputEnabled']();
+}
+
+export function SendAfterTouch(arg1, arg2) {
+  return window['go']['main']['App']['SendAfterTouch'](arg1, arg2);
+}
+
+export function SendControlChange(arg1, arg2, arg3) {
+  return window['go']['main']['App']['SendControlChange'](arg1, arg2, arg3);
+}
+
+export function SendNoteOff(arg1, arg2) {
+  return window['go']['main']['App']['SendNoteOff'](arg1, arg2);
+}
+
+export function SendNoteOn(arg1, arg2, arg3) {
+  return window['go']['main']['App']['SendNoteOn'](arg1, arg2, arg3);
+}
+
+export function SendPitchBend(arg1, arg2) {
+  return window['go']['main']['App']['SendPitchBend'](arg1, arg2);
+}
+
+export function SendPolyAfterTouch(arg1, arg2, arg3) {
+  return window['go']['main']['App']['SendPolyAfterTouch'](arg1, arg2, arg3);
+}
+
+export function SendProgramChange(arg1, arg2) {
+  return window['go']['main']['App']['SendProgramChange'](arg1, arg2);
+}
+
+export function SendSysEx(arg1) {
+  return window['go']['main']['App']['SendSysEx'](arg1);
 }
 
 export function SpyOnOutput(arg1) {

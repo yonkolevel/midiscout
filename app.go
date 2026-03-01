@@ -226,6 +226,61 @@ func (a *App) IsVirtualDestinationEnabled() bool {
 	return a.scout.IsVirtualDestinationEnabled()
 }
 
+// EnableVirtualOutput creates a virtual MIDI output port that other apps see as an input source
+func (a *App) EnableVirtualOutput() error {
+	return a.scout.EnableVirtualOutput()
+}
+
+// DisableVirtualOutput closes the virtual MIDI output port
+func (a *App) DisableVirtualOutput() {
+	a.scout.DisableVirtualOutput()
+}
+
+// IsVirtualOutputEnabled returns whether the virtual output is enabled
+func (a *App) IsVirtualOutputEnabled() bool {
+	return a.scout.IsVirtualOutputEnabled()
+}
+
+// SendNoteOn sends a NoteOn message through the virtual output (channel is 1-based)
+func (a *App) SendNoteOn(channel, key, velocity uint8) error {
+	return a.scout.SendNoteOn(channel, key, velocity)
+}
+
+// SendNoteOff sends a NoteOff message through the virtual output (channel is 1-based)
+func (a *App) SendNoteOff(channel, key uint8) error {
+	return a.scout.SendNoteOff(channel, key)
+}
+
+// SendControlChange sends a CC message through the virtual output (channel is 1-based)
+func (a *App) SendControlChange(channel, controller, value uint8) error {
+	return a.scout.SendControlChange(channel, controller, value)
+}
+
+// SendProgramChange sends a ProgramChange message through the virtual output (channel is 1-based)
+func (a *App) SendProgramChange(channel, program uint8) error {
+	return a.scout.SendProgramChange(channel, program)
+}
+
+// SendPitchBend sends a PitchBend message through the virtual output (channel is 1-based)
+func (a *App) SendPitchBend(channel uint8, value int16) error {
+	return a.scout.SendPitchBend(channel, value)
+}
+
+// SendAfterTouch sends a ChannelPressure message through the virtual output (channel is 1-based)
+func (a *App) SendAfterTouch(channel, pressure uint8) error {
+	return a.scout.SendAfterTouch(channel, pressure)
+}
+
+// SendPolyAfterTouch sends a PolyAfterTouch message through the virtual output (channel is 1-based)
+func (a *App) SendPolyAfterTouch(channel, key, pressure uint8) error {
+	return a.scout.SendPolyAfterTouch(channel, key, pressure)
+}
+
+// SendSysEx sends a SysEx message through the virtual output (data excludes F0/F7 framing)
+func (a *App) SendSysEx(data []byte) error {
+	return a.scout.SendSysEx(data)
+}
+
 // GetOutputPorts returns a list of available MIDI output port names
 func (a *App) GetOutputPorts() []string {
 	return a.scout.GetOutputPorts()

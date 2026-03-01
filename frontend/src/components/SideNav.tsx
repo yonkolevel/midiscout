@@ -21,6 +21,9 @@ interface SideNavProps {
   // Virtual destination and output spy props
   isVirtualEnabled?: boolean;
   onToggleVirtual?: (enabled: boolean) => void;
+  isVirtualOutputEnabled?: boolean;
+  onToggleVirtualOutput?: (enabled: boolean) => void;
+  onSendTestNote?: () => void;
   outputPorts?: string[];
   spyingOutputs?: string[];
   onToggleSpyOutput?: (outputName: string, enabled: boolean) => void;
@@ -71,6 +74,9 @@ const SideNav: React.FunctionComponent<SideNavProps> = ({
   onToggleCollapse,
   isVirtualEnabled = false,
   onToggleVirtual,
+  isVirtualOutputEnabled = false,
+  onToggleVirtualOutput,
+  onSendTestNote,
   outputPorts = [],
   spyingOutputs = [],
   onToggleSpyOutput,
@@ -177,6 +183,29 @@ const SideNav: React.FunctionComponent<SideNavProps> = ({
             />
             <span className="text-xs">Act as destination for other programs</span>
           </label>
+
+          {/* Virtual Output */}
+          <label className="flex items-center gap-2 px-3 py-1.5 hover:bg-subtle cursor-pointer">
+            <input
+              type="checkbox"
+              className="checkbox checkbox-xs checkbox-primary"
+              checked={isVirtualOutputEnabled}
+              onChange={(e) => onToggleVirtualOutput?.(e.target.checked)}
+            />
+            <span className="text-xs">Act as MIDI source for other programs</span>
+          </label>
+
+          {/* Test Note Button */}
+          {isVirtualOutputEnabled && (
+            <div className="px-3 py-1">
+              <button
+                className="btn btn-xs btn-outline btn-primary w-full"
+                onClick={onSendTestNote}
+              >
+                Send Test Note (C4)
+              </button>
+            </div>
+          )}
 
           {/* Spy on Outputs */}
           {outputPorts.length > 0 && (

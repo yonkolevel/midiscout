@@ -12,6 +12,11 @@ import {
   EnableVirtualDestination,
   DisableVirtualDestination,
   IsVirtualDestinationEnabled,
+  EnableVirtualOutput,
+  DisableVirtualOutput,
+  IsVirtualOutputEnabled,
+  SendNoteOn,
+  SendNoteOff,
   GetOutputPorts,
   SpyOnOutput,
   UnspyOutput,
@@ -40,8 +45,9 @@ function App() {
   const eventSelection = useSelection<string>();
   const groupedEvents = useGroupedEvents();
 
-  // Virtual destination and output spy state
+  // Virtual destination, virtual output, and output spy state
   const [isVirtualEnabled, setIsVirtualEnabled] = useState(false);
+  const [isVirtualOutputEnabled, setIsVirtualOutputEnabled] = useState(false);
   const [outputPorts, setOutputPorts] = useState<string[]>([]);
   const [spyingOutputs, setSpyingOutputs] = useState<string[]>([]);
 
@@ -109,6 +115,9 @@ function App() {
         const virtualEnabled = await IsVirtualDestinationEnabled();
         setIsVirtualEnabled(virtualEnabled);
 
+        const virtualOutputEnabled = await IsVirtualOutputEnabled();
+        setIsVirtualOutputEnabled(virtualOutputEnabled);
+
         const ports = await GetOutputPorts();
         setOutputPorts(ports || []);
 
@@ -125,6 +134,9 @@ function App() {
     EventsOn('virtual_enabled', (enabled: boolean) => {
       setIsVirtualEnabled(enabled);
     });
+    EventsOn('virtual_output_enabled', (enabled: boolean) => {
+      setIsVirtualOutputEnabled(enabled);
+    });
     EventsOn('spy_started', (outputName: string) => {
       setSpyingOutputs((prev) => [...prev, outputName]);
     });
@@ -134,6 +146,7 @@ function App() {
 
     return () => {
       EventsOff('virtual_enabled');
+      EventsOff('virtual_output_enabled');
       EventsOff('spy_started');
       EventsOff('spy_stopped');
     };
@@ -162,6 +175,34 @@ function App() {
       setIsVirtualEnabled(enabled);
     } catch (error) {
       console.error('Failed to toggle virtual destination:', error);
+    }
+  }, []);
+
+  const handleToggleVirtualOutput = useCallback(async (enabled: boolean) => {
+    try {
+      if (enabled) {
+        await EnableVirtualOutput();
+      } else {
+        await DisableVirtualOutput();
+      }
+      setIsVirtualOutputEnabled(enabled);
+    } catch (error) {
+      console.error('Failed to toggle virtual output:', error);
+    }
+  }, []);
+
+  const handleSendTestNote = useCallback(async () => {
+    try {
+      await SendNoteOn(1, 60, 100);
+      setTimeout(async () => {
+        try {
+          await SendNoteOff(1, 60);
+        } catch (error) {
+          console.error('Failed to send NoteOff:', error);
+        }
+      }, 300);
+    } catch (error) {
+      console.error('Failed to send test note:', error);
     }
   }, []);
 
@@ -286,6 +327,9 @@ function App() {
             onToggleCollapse={() => setSidebarCollapsed(!sidebarCollapsed)}
             isVirtualEnabled={isVirtualEnabled}
             onToggleVirtual={handleToggleVirtual}
+            isVirtualOutputEnabled={isVirtualOutputEnabled}
+            onToggleVirtualOutput={handleToggleVirtualOutput}
+            onSendTestNote={handleSendTestNote}
             outputPorts={outputPorts}
             spyingOutputs={spyingOutputs}
             onToggleSpyOutput={handleToggleSpyOutput}
