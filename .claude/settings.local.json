@@ -12,7 +12,11 @@
       "Bash(gh run view:*)",
       "WebSearch",
       "Bash(node scripts/migrate-tasks.js:*)",
-      "Bash(node scripts/cleanup-body-metadata.js:*)"
+      "Bash(node scripts/cleanup-body-metadata.js:*)",
+      "Bash(go test:*)",
+      "Bash(go build:*)",
+      "Bash(./build/bin/midiscout-cli version:*)",
+      "Bash(./build/bin/midiscout-cli:*)"
     ]
   }
 }
