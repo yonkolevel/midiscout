@@ -1,13 +1,11 @@
 package devices
 
 import (
-	"context"
 	"fmt"
 	"strings"
 	"sync"
 	"time"
 
-	"github.com/wailsapp/wails/v2/pkg/runtime"
 	"gitlab.com/gomidi/midi/v2"
 	"gitlab.com/gomidi/midi/v2/drivers"
 	driver "gitlab.com/gomidi/midi/v2/drivers/rtmididrv"
@@ -49,19 +47,16 @@ const (
 
 // MIDIMessage represents a captured MIDI message with all relevant data
 type MIDIMessage struct {
-	Type      string  `json:"Type"`
-	Channel   int     `json:"Channel"`   // 1-16 for channel messages, 0 for system messages
-	DeviceID  string  `json:"DeviceID"`  // Input port name
-	Note      int     `json:"Note"`      // Note number, CC number, program number, etc.
-	Velocity  int     `json:"Velocity"`  // Velocity, CC value, pressure, etc.
-	ID        int     `json:"ID"`        // Sequential message ID
-	Data      []int   `json:"Data"`      // Raw data for SysEx (as int array for JSON compatibility)
-	Value     int     `json:"Value"`     // Generic value field (pitch bend, song position, etc.)
-	Timestamp int32   `json:"Timestamp"` // Timestamp in milliseconds
+	Type      string `json:"Type"`
+	Channel   int    `json:"Channel"`   // 1-16 for channel messages, 0 for system messages
+	DeviceID  string `json:"DeviceID"`  // Input port name
+	Note      int    `json:"Note"`      // Note number, CC number, program number, etc.
+	Velocity  int    `json:"Velocity"`  // Velocity, CC value, pressure, etc.
+	ID        int    `json:"ID"`        // Sequential message ID
+	Data      []int  `json:"Data"`      // Raw data for SysEx (as int array for JSON compatibility)
+	Value     int    `json:"Value"`     // Generic value field (pitch bend, song position, etc.)
+	Timestamp int32  `json:"Timestamp"` // Timestamp in milliseconds
 }
-
-// type noteEventFunc func(p *reader.Position, channel, key, vel uint8)
-// type sysexEventFunc func(p *reader.Position, data []byte)
 
 type notesState map[uint8]uint8
 
@@ -84,7 +79,7 @@ type Scout struct {
 	Driver           *driver.Driver
 	NotesState       notesState
 	ConnectedDevices []string
-	ctx              context.Context
+	emitter          EventEmitter
 	DataStore        *MidiDataStore
 	EventStore       *EventStore
 	IsListening      bool
@@ -117,17 +112,17 @@ func (s *Scout) closeSession() error {
 }
 
 // NewScout returns a new instance of Scout
-func NewScout() *Scout {
+func NewScout(emitter EventEmitter) *Scout {
 	return &Scout{
 		DataStore:   NewMidiDataStore(),
 		IsListening: true,
 		OutputSpies: make(map[string]*OutputSpy),
+		emitter:     emitter,
 	}
 }
 
-func (s *Scout) Start(ctx context.Context) error {
-	s.ctx = ctx
-	s.EventStore = NewEventStore(ctx)
+func (s *Scout) Start() error {
+	s.EventStore = NewEventStore(s.emitter)
 
 	connected := make(chan DeviceEvent)
 	disconnected := make(chan DeviceEvent)
@@ -145,12 +140,11 @@ func (s *Scout) Start(ctx context.Context) error {
 		for {
 			select {
 			case event := <-connected:
-				fmt.Println("Device connected:", event.Device)
-				// Add logic to start listening to the connected device
+				s.emitter.LogInfo("Device connected: " + event.Device)
 
 				in, err := midi.FindInPort(event.Device)
 				if err != nil {
-					runtime.LogError(s.ctx, err.Error())
+					s.emitter.LogError(err.Error())
 					continue
 				}
 
@@ -229,18 +223,18 @@ func (s *Scout) Start(ctx context.Context) error {
 
 					trimmedIDs := s.DataStore.AddMessage(midiMsg)
 					s.EventStore.ProcessMessage(midiMsg)
-					runtime.EventsEmit(s.ctx, "midi_message", &midiMsg)
+					s.emitter.Emit("midi_message", &midiMsg)
 
 					// Notify frontend if messages were trimmed due to limit
 					if len(trimmedIDs) > 0 {
-						runtime.EventsEmit(s.ctx, "midi_messages_trimmed", trimmedIDs)
+						s.emitter.Emit("midi_messages_trimmed", trimmedIDs)
 					}
 				}, midi.UseSysEx())
 
 			case event := <-disconnected:
 				in, err := midi.FindInPort(event.Device)
 				if err != nil {
-					runtime.LogError(s.ctx, err.Error())
+					s.emitter.LogError(err.Error())
 					continue
 				}
 				in.Close()
@@ -295,7 +289,7 @@ func (s *Scout) watchDevices(drv *driver.Driver, interval time.Duration, connect
 		currentDevices, err := listDevices(drv)
 
 		if err != nil {
-			fmt.Println("Error listing devices:", err)
+			s.emitter.LogError(fmt.Sprintf("Error listing devices: %v", err))
 			continue
 		}
 
@@ -314,7 +308,7 @@ func (s *Scout) watchDevices(drv *driver.Driver, interval time.Duration, connect
 		}
 
 		if len(currentDevices) != len(lastDevices) {
-			runtime.EventsEmit(s.ctx, "connected_devices", currentDevices)
+			s.emitter.Emit("connected_devices", currentDevices)
 			lastDevices = currentDevices
 		}
 
@@ -396,10 +390,10 @@ func (s *Scout) createMessageHandler(deviceID string) func(msg midi.Message, tim
 
 		trimmedIDs := s.DataStore.AddMessage(midiMsg)
 		s.EventStore.ProcessMessage(midiMsg)
-		runtime.EventsEmit(s.ctx, "midi_message", &midiMsg)
+		s.emitter.Emit("midi_message", &midiMsg)
 
 		if len(trimmedIDs) > 0 {
-			runtime.EventsEmit(s.ctx, "midi_messages_trimmed", trimmedIDs)
+			s.emitter.Emit("midi_messages_trimmed", trimmedIDs)
 		}
 	}
 }
@@ -412,7 +406,7 @@ func (s *Scout) EnableVirtualDestination() error {
 
 	virtualIn, err := s.Driver.OpenVirtualIn("MIDIScout")
 	if err != nil {
-		runtime.LogError(s.ctx, "Failed to create virtual MIDI port: "+err.Error())
+		s.emitter.LogError("Failed to create virtual MIDI port: " + err.Error())
 		return err
 	}
 
@@ -427,8 +421,8 @@ func (s *Scout) EnableVirtualDestination() error {
 		return err
 	}
 
-	fmt.Println("Virtual MIDI destination enabled: MIDIScout")
-	runtime.EventsEmit(s.ctx, "virtual_enabled", true)
+	s.emitter.LogInfo("Virtual MIDI destination enabled: MIDIScout")
+	s.emitter.Emit("virtual_enabled", true)
 	return nil
 }
 
@@ -442,15 +436,15 @@ func (s *Scout) DisableVirtualDestination() {
 	s.VirtualIn = nil
 	s.IsVirtualEnabled = false
 
-	fmt.Println("Virtual MIDI destination disabled")
-	runtime.EventsEmit(s.ctx, "virtual_enabled", false)
+	s.emitter.LogInfo("Virtual MIDI destination disabled")
+	s.emitter.Emit("virtual_enabled", false)
 }
 
 // GetOutputPorts returns a list of available MIDI output port names (excluding our own virtual ports)
 func (s *Scout) GetOutputPorts() []string {
 	outs, err := s.Driver.Outs()
 	if err != nil {
-		runtime.LogError(s.ctx, "Failed to get output ports: "+err.Error())
+		s.emitter.LogError("Failed to get output ports: " + err.Error())
 		return []string{}
 	}
 
@@ -478,14 +472,14 @@ func (s *Scout) SpyOnOutput(outputName string) error {
 	// Find the real output port
 	out, err := midi.FindOutPort(outputName)
 	if err != nil {
-		runtime.LogError(s.ctx, "Failed to find output port: "+err.Error())
+		s.emitter.LogError("Failed to find output port: " + err.Error())
 		return err
 	}
 
 	// Open the real output for sending
 	err = out.Open()
 	if err != nil {
-		runtime.LogError(s.ctx, "Failed to open output port: "+err.Error())
+		s.emitter.LogError("Failed to open output port: " + err.Error())
 		return err
 	}
 
@@ -493,7 +487,7 @@ func (s *Scout) SpyOnOutput(outputName string) error {
 	virtualName := "MIDIScout Spy: " + outputName
 	virtualIn, err := s.Driver.OpenVirtualIn(virtualName)
 	if err != nil {
-		runtime.LogError(s.ctx, "Failed to create spy port: "+err.Error())
+		s.emitter.LogError("Failed to create spy port: " + err.Error())
 		return err
 	}
 
@@ -521,8 +515,8 @@ func (s *Scout) SpyOnOutput(outputName string) error {
 	}
 	s.OutputSpies[outputName] = spy
 
-	fmt.Printf("Started spying on output: %s (use '%s' as destination)\n", outputName, virtualName)
-	runtime.EventsEmit(s.ctx, "spy_started", outputName)
+	s.emitter.LogInfo(fmt.Sprintf("Started spying on output: %s (use '%s' as destination)", outputName, virtualName))
+	s.emitter.Emit("spy_started", outputName)
 	return nil
 }
 
@@ -548,8 +542,8 @@ func (s *Scout) UnspyOutput(outputName string) {
 
 	delete(s.OutputSpies, outputName)
 
-	fmt.Printf("Stopped spying on output: %s\n", outputName)
-	runtime.EventsEmit(s.ctx, "spy_stopped", outputName)
+	s.emitter.LogInfo(fmt.Sprintf("Stopped spying on output: %s", outputName))
+	s.emitter.Emit("spy_stopped", outputName)
 }
 
 // GetSpyingOutputs returns the list of outputs currently being spied on

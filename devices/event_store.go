@@ -1,13 +1,10 @@
 package devices
 
 import (
-	"context"
 	"fmt"
 	"sync"
 	"sync/atomic"
 	"time"
-
-	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 const (
@@ -21,16 +18,16 @@ const (
 type EventStore struct {
 	activeEvents map[EventKey]*GroupedEvent
 	mu           sync.RWMutex
-	ctx          context.Context
+	emitter      EventEmitter
 	eventCounter atomic.Int64
 	stopChan     chan struct{}
 }
 
 // NewEventStore creates a new EventStore
-func NewEventStore(ctx context.Context) *EventStore {
+func NewEventStore(emitter EventEmitter) *EventStore {
 	store := &EventStore{
 		activeEvents: make(map[EventKey]*GroupedEvent),
-		ctx:          ctx,
+		emitter:      emitter,
 		stopChan:     make(chan struct{}),
 	}
 	go store.runTimeoutChecker()
@@ -232,7 +229,7 @@ func (s *EventStore) startNewEventLocked(key EventKey, msg MIDIMessage) {
 	}
 
 	s.activeEvents[key] = event
-	runtime.EventsEmit(s.ctx, "midi_event_start", event)
+	s.emitter.Emit("midi_event_start", event)
 }
 
 // updateEventLocked updates an existing event and emits update (must hold lock)
@@ -263,7 +260,7 @@ func (s *EventStore) updateEventLocked(event *GroupedEvent, msg MIDIMessage) {
 		event.MinValue = value
 	}
 
-	runtime.EventsEmit(s.ctx, "midi_event_update", EventUpdatePayload{
+	s.emitter.Emit("midi_event_update", EventUpdatePayload{
 		EventID:      event.ID,
 		NewDataPoint: DataPoint{Timestamp: msg.Timestamp, Value: value},
 		PeakValue:    event.PeakValue,
@@ -280,7 +277,7 @@ func (s *EventStore) closeEventLocked(event *GroupedEvent, endTime int32, endVal
 	event.EndValue = endValue
 	event.Duration = endTime - event.StartTime
 
-	runtime.EventsEmit(s.ctx, "midi_event_end", EventEndPayload{
+	s.emitter.Emit("midi_event_end", EventEndPayload{
 		EventID:  event.ID,
 		EndTime:  endTime,
 		EndValue: endValue,

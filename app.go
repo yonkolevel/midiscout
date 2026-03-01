@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/wailsapp/wails/v2/pkg/runtime"
+	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 // App struct
@@ -21,9 +21,7 @@ type App struct {
 
 // NewApp creates a new App application struct
 func NewApp() *App {
-	return &App{
-		scout: devices.NewScout(),
-	}
+	return &App{}
 }
 
 // startup is called when the app starts. The context is saved
@@ -31,30 +29,29 @@ func NewApp() *App {
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
 
-	if a.scout == nil {
-		panic("Scout is nil")
-	}
+	emitter := &WailsEventEmitter{ctx: ctx}
+	a.scout = devices.NewScout(emitter)
 
-	runtime.EventsOn(ctx, "start_listen", func(data ...interface{}) {
-		runtime.LogDebug(ctx, "Starting to listen")
+	wailsRuntime.EventsOn(ctx, "start_listen", func(data ...interface{}) {
+		wailsRuntime.LogDebug(ctx, "Starting to listen")
 		a.scout.StartListen()
 	})
 
-	runtime.EventsOn(ctx, "stop_listen", func(data ...interface{}) {
-		runtime.LogDebug(ctx, "Stopping to listen")
+	wailsRuntime.EventsOn(ctx, "stop_listen", func(data ...interface{}) {
+		wailsRuntime.LogDebug(ctx, "Stopping to listen")
 		a.scout.StopListen()
 	})
 
-	runtime.EventsOn(ctx, "clear_messages", func(data ...interface{}) {
-		runtime.LogDebug(ctx, "Clearing messages")
+	wailsRuntime.EventsOn(ctx, "clear_messages", func(data ...interface{}) {
+		wailsRuntime.LogDebug(ctx, "Clearing messages")
 		a.scout.DataStore.ClearAllMessages()
 		if a.scout.EventStore != nil {
 			a.scout.EventStore.ClearEvents()
 		}
 	})
 
-	runtime.EventsOn(ctx, "delete_messages", func(data ...interface{}) {
-		runtime.LogDebug(ctx, "Deleting messages")
+	wailsRuntime.EventsOn(ctx, "delete_messages", func(data ...interface{}) {
+		wailsRuntime.LogDebug(ctx, "Deleting messages")
 		if len(data) > 0 {
 			// Convert interface{} slice to []int
 			if rawIds, ok := data[0].([]interface{}); ok {
@@ -69,7 +66,7 @@ func (a *App) startup(ctx context.Context) {
 		}
 	})
 
-	err := a.scout.Start(ctx)
+	err := a.scout.Start()
 
 	if err != nil {
 		panic(err)
@@ -101,10 +98,10 @@ func (a *App) ExportMessagesJSON() (string, error) {
 	// Generate default filename with timestamp
 	defaultFilename := fmt.Sprintf("midi-messages-%s.json", time.Now().Format("2006-01-02-150405"))
 
-	filepath, err := runtime.SaveFileDialog(a.ctx, runtime.SaveDialogOptions{
+	filepath, err := wailsRuntime.SaveFileDialog(a.ctx, wailsRuntime.SaveDialogOptions{
 		DefaultFilename: defaultFilename,
 		Title:           "Export MIDI Messages as JSON",
-		Filters: []runtime.FileFilter{
+		Filters: []wailsRuntime.FileFilter{
 			{DisplayName: "JSON Files", Pattern: "*.json"},
 		},
 	})
@@ -152,10 +149,10 @@ func (a *App) ExportMessagesCSV() (string, error) {
 	// Generate default filename with timestamp
 	defaultFilename := fmt.Sprintf("midi-messages-%s.csv", time.Now().Format("2006-01-02-150405"))
 
-	filepath, err := runtime.SaveFileDialog(a.ctx, runtime.SaveDialogOptions{
+	filepath, err := wailsRuntime.SaveFileDialog(a.ctx, wailsRuntime.SaveDialogOptions{
 		DefaultFilename: defaultFilename,
 		Title:           "Export MIDI Messages as CSV",
-		Filters: []runtime.FileFilter{
+		Filters: []wailsRuntime.FileFilter{
 			{DisplayName: "CSV Files", Pattern: "*.csv"},
 		},
 	})
