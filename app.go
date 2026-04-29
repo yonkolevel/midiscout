@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"midiscout/devices"
 	"os"
+	"path/filepath"
 	"strconv"
+	"sync"
 	"time"
 
 	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
@@ -15,8 +17,12 @@ import (
 
 // App struct
 type App struct {
-	ctx   context.Context
-	scout *devices.Scout
+	ctx          context.Context
+	scout        *devices.Scout
+	emitter      *WailsEventEmitter
+	profileStore *devices.ProfileStore
+	recorder     *devices.ProfileRecorder
+	recorderMu   sync.Mutex
 }
 
 // NewApp creates a new App application struct
@@ -30,7 +36,16 @@ func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
 
 	emitter := &WailsEventEmitter{ctx: ctx}
+	a.emitter = emitter
 	a.scout = devices.NewScout(emitter)
+
+	// Initialize profile store
+	configDir, err := os.UserConfigDir()
+	if err != nil {
+		configDir = os.TempDir()
+	}
+	profileDir := filepath.Join(configDir, "MIDIScout", "profiles")
+	a.profileStore = devices.NewProfileStore(profileDir)
 
 	wailsRuntime.EventsOn(ctx, "start_listen", func(data ...interface{}) {
 		wailsRuntime.LogDebug(ctx, "Starting to listen")
@@ -66,9 +81,7 @@ func (a *App) startup(ctx context.Context) {
 		}
 	})
 
-	err := a.scout.Start()
-
-	if err != nil {
+	if err := a.scout.Start(); err != nil {
 		panic(err)
 	}
 }
@@ -116,8 +129,8 @@ func (a *App) ExportMessagesJSON() (string, error) {
 
 	// Create export structure with metadata
 	export := struct {
-		ExportedAt string                 `json:"exportedAt"`
-		Count      int                    `json:"count"`
+		ExportedAt string                `json:"exportedAt"`
+		Count      int                   `json:"count"`
 		Messages   []devices.MIDIMessage `json:"messages"`
 	}{
 		ExportedAt: time.Now().Format(time.RFC3339),
@@ -299,4 +312,90 @@ func (a *App) UnspyOutput(outputName string) {
 // GetSpyingOutputs returns the list of outputs currently being monitored
 func (a *App) GetSpyingOutputs() []string {
 	return a.scout.GetSpyingOutputs()
+}
+
+// ListProfiles returns all saved profiles
+func (a *App) ListProfiles() ([]devices.Profile, error) {
+	return a.profileStore.ListProfiles()
+}
+
+// GetProfile returns a single profile by ID
+func (a *App) GetProfile(id string) (*devices.Profile, error) {
+	return a.profileStore.GetProfile(id)
+}
+
+// SaveProfile saves a profile (creates or updates)
+func (a *App) SaveProfile(profile *devices.Profile) error {
+	return a.profileStore.SaveProfile(profile)
+}
+
+// DeleteProfile removes a profile by ID
+func (a *App) DeleteProfile(id string) error {
+	return a.profileStore.DeleteProfile(id)
+}
+
+// StartRecordingProfile begins recording MIDI controls from the specified device
+func (a *App) StartRecordingProfile(deviceID string) error {
+	a.recorderMu.Lock()
+	defer a.recorderMu.Unlock()
+
+	if a.recorder != nil {
+		return fmt.Errorf("already recording")
+	}
+
+	a.recorder = devices.NewProfileRecorder(deviceID)
+
+	a.emitter.SetOnMidiMessage(func(msg *devices.MIDIMessage) {
+		if msg.DeviceID != deviceID {
+			return
+		}
+		a.recorderMu.Lock()
+		rec := a.recorder
+		a.recorderMu.Unlock()
+		if rec == nil {
+			return
+		}
+		if rec.ProcessMessage(*msg) {
+			wailsRuntime.EventsEmit(a.ctx, "recording_control_added", rec.GetControls())
+		}
+	})
+
+	wailsRuntime.EventsEmit(a.ctx, "recording_started", deviceID)
+	return nil
+}
+
+// StopRecordingProfile stops recording and returns the discovered controls
+func (a *App) StopRecordingProfile() []devices.ProfileControl {
+	a.recorderMu.Lock()
+	defer a.recorderMu.Unlock()
+
+	if a.recorder == nil {
+		return []devices.ProfileControl{}
+	}
+
+	controls := a.recorder.GetControls()
+	a.recorder = nil
+	a.emitter.SetOnMidiMessage(nil)
+
+	wailsRuntime.EventsEmit(a.ctx, "recording_stopped", true)
+	return controls
+}
+
+// GetRecordingControls returns the current controls discovered during recording
+func (a *App) GetRecordingControls() []devices.ProfileControl {
+	a.recorderMu.Lock()
+	rec := a.recorder
+	a.recorderMu.Unlock()
+
+	if rec == nil {
+		return []devices.ProfileControl{}
+	}
+	return rec.GetControls()
+}
+
+// IsRecording returns whether a profile recording session is active
+func (a *App) IsRecording() bool {
+	a.recorderMu.Lock()
+	defer a.recorderMu.Unlock()
+	return a.recorder != nil
 }

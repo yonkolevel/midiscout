@@ -3,6 +3,8 @@ import { useMemo } from 'react';
 import EllipsisMessage from './icons/EllipsisMessage';
 import TreeSection from './sidebar/TreeSection';
 import DeviceTreeNode from './sidebar/DeviceTreeNode';
+import ProfileTreeNode from './sidebar/ProfileTreeNode';
+import { AppMode, Profile } from '../types/profiles';
 
 export type Device = {
   name: string;
@@ -27,7 +29,23 @@ interface SideNavProps {
   outputPorts?: string[];
   spyingOutputs?: string[];
   onToggleSpyOutput?: (outputName: string, enabled: boolean) => void;
+  // Profile/emulation props
+  appMode?: AppMode;
+  profiles?: Profile[];
+  selectedProfileId?: string | null;
+  onSelectProfile?: (id: string | null) => void;
+  onDeleteProfile?: (id: string) => void;
+  onRecordProfile?: () => void;
 }
+
+const ProfilesIcon = () => (
+  <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+    <rect x="4" y="2" width="16" height="20" rx="2" />
+    <line x1="8" y1="6" x2="16" y2="6" />
+    <line x1="8" y1="10" x2="16" y2="10" />
+    <line x1="8" y1="14" x2="12" y2="14" />
+  </svg>
+);
 
 const StarIcon = () => (
   <svg width={14} height={14} viewBox="0 0 24 24" fill="currentColor">
@@ -80,6 +98,12 @@ const SideNav: React.FunctionComponent<SideNavProps> = ({
   outputPorts = [],
   spyingOutputs = [],
   onToggleSpyOutput,
+  appMode = 'monitor',
+  profiles = [],
+  selectedProfileId,
+  onSelectProfile,
+  onDeleteProfile,
+  onRecordProfile,
 }) => {
   const favoriteDevices = useMemo(
     () => devices.filter((d) => favorites.includes(d.id)),
@@ -167,7 +191,7 @@ const SideNav: React.FunctionComponent<SideNavProps> = ({
       </div>
 
       <div className="flex-1 overflow-y-auto py-2">
-        {/* Sources Section */}
+        {/* Sources Section - always visible */}
         <TreeSection
           title="Sources"
           icon={<SourceIcon />}
@@ -232,53 +256,97 @@ const SideNav: React.FunctionComponent<SideNavProps> = ({
           )}
         </TreeSection>
 
-        {/* Favorites Section */}
-        {favoriteDevices.length > 0 && (
+        {appMode === 'emulate' ? (
+          /* Profiles Section (emulate mode) */
           <TreeSection
-            title="Favorites"
-            icon={<StarIcon />}
-            count={favoriteDevices.length}
+            title="Profiles"
+            icon={<ProfilesIcon />}
+            count={profiles.length}
+            defaultExpanded={true}
           >
-            {favoriteDevices.map((device) => (
-              <DeviceTreeNode
-                key={device.id}
-                name={device.name}
-                id={device.id}
-                isSelected={selectedDevice === device.id}
-                isFavorite={true}
-                isConnected={device.isConnected ?? true}
-                onClick={() => handleDeviceClick(device.id)}
-                onToggleFavorite={() => handleToggleFavorite(device.id)}
-              />
-            ))}
+            {profiles.length === 0 ? (
+              <div className="px-3 py-4 text-xs text-base-content/50">
+                No profiles saved yet
+              </div>
+            ) : (
+              profiles.map((profile) => (
+                <ProfileTreeNode
+                  key={profile.id}
+                  name={profile.name}
+                  id={profile.id}
+                  controlCount={profile.controls?.length || 0}
+                  isSelected={selectedProfileId === profile.id}
+                  onClick={() => onSelectProfile?.(selectedProfileId === profile.id ? null : profile.id)}
+                  onDelete={() => {
+                    if (window.confirm(`Delete profile "${profile.name}"? This cannot be undone.`)) {
+                      onDeleteProfile?.(profile.id);
+                    }
+                  }}
+                />
+              ))
+            )}
+            {onRecordProfile && (
+              <div className="px-3 py-1.5">
+                <button
+                  className="btn btn-xs btn-outline btn-primary w-full"
+                  onClick={onRecordProfile}
+                >
+                  + New Profile
+                </button>
+              </div>
+            )}
           </TreeSection>
-        )}
+        ) : (
+          <>
+            {/* Favorites Section (monitor mode) */}
+            {favoriteDevices.length > 0 && (
+              <TreeSection
+                title="Favorites"
+                icon={<StarIcon />}
+                count={favoriteDevices.length}
+              >
+                {favoriteDevices.map((device) => (
+                  <DeviceTreeNode
+                    key={device.id}
+                    name={device.name}
+                    id={device.id}
+                    isSelected={selectedDevice === device.id}
+                    isFavorite={true}
+                    isConnected={device.isConnected ?? true}
+                    onClick={() => handleDeviceClick(device.id)}
+                    onToggleFavorite={() => handleToggleFavorite(device.id)}
+                  />
+                ))}
+              </TreeSection>
+            )}
 
-        {/* All Devices Section */}
-        <TreeSection
-          title="All Devices"
-          icon={<PlugIcon />}
-          count={devices.length}
-        >
-          {devices.length === 0 ? (
-            <div className="px-3 py-4 text-xs text-base-content/50">
-              No MIDI devices connected
-            </div>
-          ) : (
-            devices.map((device) => (
-              <DeviceTreeNode
-                key={device.id}
-                name={device.name}
-                id={device.id}
-                isSelected={selectedDevice === device.id}
-                isFavorite={favorites.includes(device.id)}
-                isConnected={device.isConnected ?? true}
-                onClick={() => handleDeviceClick(device.id)}
-                onToggleFavorite={() => handleToggleFavorite(device.id)}
-              />
-            ))
-          )}
-        </TreeSection>
+            {/* All Devices Section (monitor mode) */}
+            <TreeSection
+              title="All Devices"
+              icon={<PlugIcon />}
+              count={devices.length}
+            >
+              {devices.length === 0 ? (
+                <div className="px-3 py-4 text-xs text-base-content/50">
+                  No MIDI devices connected
+                </div>
+              ) : (
+                devices.map((device) => (
+                  <DeviceTreeNode
+                    key={device.id}
+                    name={device.name}
+                    id={device.id}
+                    isSelected={selectedDevice === device.id}
+                    isFavorite={favorites.includes(device.id)}
+                    isConnected={device.isConnected ?? true}
+                    onClick={() => handleDeviceClick(device.id)}
+                    onToggleFavorite={() => handleToggleFavorite(device.id)}
+                  />
+                ))
+              )}
+            </TreeSection>
+          </>
+        )}
       </div>
 
       {/* Footer */}

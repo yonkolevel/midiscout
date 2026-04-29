@@ -4,6 +4,7 @@ import Export from './icons/Export';
 import ChevronDown from './icons/ChevronDown';
 import StatusIndicator from './toolbar/StatusIndicator';
 import { ViewMode } from '../types/events';
+import { AppMode } from '../types/profiles';
 
 interface IToolbarProps {
   onTogglePlay?: (isPlaying: boolean) => void;
@@ -19,6 +20,9 @@ interface IToolbarProps {
   viewMode?: ViewMode;
   onViewModeChange?: (mode: ViewMode) => void;
   activeEventCount?: number;
+  appMode?: AppMode;
+  onAppModeChange?: (mode: AppMode) => void;
+  onRecordProfile?: () => void;
 }
 
 const PauseIcon = () => (
@@ -109,6 +113,62 @@ const FlatViewIcon = () => (
 );
 
 
+// Monitor mode icon (eye)
+const MonitorIcon = () => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    width={16}
+    height={16}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth={2}
+    strokeLinecap="round"
+    strokeLinejoin="round"
+  >
+    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+    <circle cx="12" cy="12" r="3" />
+  </svg>
+);
+
+// Emulate mode icon (sliders)
+const EmulateIcon = () => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    width={16}
+    height={16}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth={2}
+    strokeLinecap="round"
+    strokeLinejoin="round"
+  >
+    <line x1="4" y1="21" x2="4" y2="14" />
+    <line x1="4" y1="10" x2="4" y2="3" />
+    <line x1="12" y1="21" x2="12" y2="12" />
+    <line x1="12" y1="8" x2="12" y2="3" />
+    <line x1="20" y1="21" x2="20" y2="16" />
+    <line x1="20" y1="12" x2="20" y2="3" />
+    <line x1="1" y1="14" x2="7" y2="14" />
+    <line x1="9" y1="8" x2="15" y2="8" />
+    <line x1="17" y1="16" x2="23" y2="16" />
+  </svg>
+);
+
+// Record icon (circle)
+const RecordIcon = () => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    width={14}
+    height={14}
+    viewBox="0 0 24 24"
+    fill="currentColor"
+  >
+    <circle cx="12" cy="12" r="8" />
+  </svg>
+);
+
 const Toolbar: React.FunctionComponent<IToolbarProps> = ({
   onTogglePlay,
   onClearMessages,
@@ -123,6 +183,9 @@ const Toolbar: React.FunctionComponent<IToolbarProps> = ({
   viewMode = 'grouped',
   onViewModeChange,
   activeEventCount = 0,
+  appMode = 'monitor',
+  onAppModeChange,
+  onRecordProfile,
 }) => {
   const [isPlaying, setIsPlaying] = useState(true);
   const [showExportMenu, setShowExportMenu] = useState(false);
@@ -226,8 +289,40 @@ const Toolbar: React.FunctionComponent<IToolbarProps> = ({
         )}
       </div>
 
-      {/* Right side: Export + Status */}
+      {/* Right side: Mode toggle + Export + Status */}
       <div className="flex items-center gap-3">
+        {/* Record Profile button (monitor mode only) */}
+        {appMode === 'monitor' && onRecordProfile && (
+          <button
+            className="toolbar-btn flex items-center gap-1.5 text-error hover:bg-error/10"
+            onClick={onRecordProfile}
+            title="Record a device profile"
+          >
+            <RecordIcon />
+            <span className="text-xs">Record Profile</span>
+          </button>
+        )}
+
+        {/* Monitor/Emulate toggle */}
+        <div className="flex items-center rounded-md border border-subtle bg-base-200">
+          <button
+            className={`toolbar-btn ${appMode === 'monitor' ? 'toolbar-btn-active' : ''}`}
+            onClick={() => onAppModeChange?.('monitor')}
+            title="Monitor - View incoming MIDI messages"
+          >
+            <MonitorIcon />
+          </button>
+          <button
+            className={`toolbar-btn ${appMode === 'emulate' ? 'toolbar-btn-active' : ''}`}
+            onClick={() => onAppModeChange?.('emulate')}
+            title="Emulate - Send MIDI using device profiles"
+          >
+            <EmulateIcon />
+          </button>
+        </div>
+
+        <div className="toolbar-divider" />
+
         {/* Export dropdown */}
         <div className="relative" ref={exportMenuRef}>
           <button

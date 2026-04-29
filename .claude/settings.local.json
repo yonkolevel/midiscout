@@ -16,7 +16,11 @@
       "Bash(go test:*)",
       "Bash(go build:*)",
       "Bash(./build/bin/midiscout-cli version:*)",
-      "Bash(./build/bin/midiscout-cli:*)"
+      "Bash(./build/bin/midiscout-cli:*)",
+      "Bash(go doc:*)",
+      "Bash(python3:*)",
+      "Bash(go mod:*)",
+      "Bash(npm run:*)"
     ]
   }
 }

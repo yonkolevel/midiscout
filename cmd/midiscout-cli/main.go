@@ -26,6 +26,8 @@ func main() {
 		runSend(os.Args[2:])
 	case "spy":
 		runSpy(os.Args[2:])
+	case "profile":
+		runProfile(os.Args[2:])
 	case "version":
 		runVersion()
 	case "help", "--help", "-h":
@@ -50,6 +52,7 @@ Commands:
   virtual     Enable virtual MIDI destination and stream messages
   send        Send a MIDI message via virtual output port
   spy         Spy on output ports / list available outputs
+  profile     List or record device profiles
   version     Print version
 
 Use "midiscout-cli <command> --help" for more information about a command.
