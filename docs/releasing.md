@@ -42,8 +42,8 @@ The workflow currently requires these secrets for macOS signing and notarization
 - `APPLE_DEVELOPER_CERTIFICATE_PASSWORD` — password for the `.p12` certificate.
 - `APPLE_USERNAME` — Apple ID used for notarization.
 - `APPLE_PASSWORD` — app-specific password for notarization.
-- `APPLE_SIGNING_IDENTITY` — Developer ID Application identity used by `codesign`.
-- `APPLE_TEAM_ID` — Apple team identifier used by `notarytool`.
+- `APPLE_SIGNING_IDENTITY` — optional Developer ID Application identity used by `codesign`; when omitted, the workflow discovers the imported Developer ID Application identity from the CI keychain.
+- `APPLE_TEAM_ID` — optional Apple team identifier used by `notarytool`; when omitted, the workflow derives it from the imported Developer ID Application certificate when possible.
 - `VITE_POSTHOG_API_KEY` — frontend build-time PostHog key written to `frontend/.env`.
 
 Keep Apple account, team, and certificate details in GitHub Secrets instead of committing them to the repository.

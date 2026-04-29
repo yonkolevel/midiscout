@@ -126,10 +126,23 @@ jobs:
 
       - name: Sign macOS App
         if: startsWith(matrix.build.platform, 'darwin')
+        env:
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
         run: |
+          set -euo pipefail
+
+          signing_identity="${APPLE_SIGNING_IDENTITY:-}"
+          if [ -z "$signing_identity" ]; then
+            signing_identity="$(security find-identity -v -p codesigning | sed -n 's/.*"\(Developer ID Application:[^"]*\)".*/\1/p' | head -n 1)"
+          fi
+          if [ -z "$signing_identity" ]; then
+            echo "No Developer ID Application signing identity found. Set APPLE_SIGNING_IDENTITY or check the imported certificate." >&2
+            exit 1
+          fi
+
           echo "Signing app..."
           codesign --deep --force --verify --verbose \
-            --sign "${{ secrets.APPLE_SIGNING_IDENTITY }}" \
+            --sign "$signing_identity" \
             --options runtime \
             --entitlements ./build/darwin/entitlements.plist \
             ./build/bin/MIDIScout.app
@@ -148,13 +161,26 @@ jobs:
         env:
           APPLE_USERNAME: ${{ secrets.APPLE_USERNAME }}
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
-          echo "Submitting for notarization..."
-          xcrun notarytool submit ./build/bin/MIDIScout.app.zip \
-            --apple-id "$APPLE_USERNAME" \
-            --password "$APPLE_PASSWORD" \
-            --team-id "${{ secrets.APPLE_TEAM_ID }}" \
+          set -euo pipefail
+
+          team_id="${APPLE_TEAM_ID:-}"
+          if [ -z "$team_id" ]; then
+            team_id="$(security find-identity -v -p codesigning | sed -n 's/.*Developer ID Application:.*(\([A-Z0-9][A-Z0-9]*\))".*/\1/p' | head -n 1)"
+          fi
+
+          notary_args=(
+            --apple-id "$APPLE_USERNAME"
+            --password "$APPLE_PASSWORD"
             --wait
+          )
+          if [ -n "$team_id" ]; then
+            notary_args+=(--team-id "$team_id")
+          fi
+
+          echo "Submitting for notarization..."
+          xcrun notarytool submit ./build/bin/MIDIScout.app.zip "${notary_args[@]}"
           echo "Stapling notarization ticket to app..."
           xcrun stapler staple ./build/bin/MIDIScout.app
           echo "Notarization complete!"
