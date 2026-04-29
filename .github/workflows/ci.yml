@@ -45,6 +45,12 @@ jobs:
         run: |
           echo "VITE_POSTHOG_API_KEY=${{ secrets.VITE_POSTHOG_API_KEY }}" > ./frontend/.env
 
+      - name: Install Linux MIDI build dependencies
+        if: matrix.build.platform == 'linux/amd64'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev pkg-config
+
       - name: Build Wails app
         # Pinned to a known Snider/build commit instead of @main for reproducible releases.
         uses: Snider/build@76a5b8dad8d5e9e1dfdffe3bfe8de06dc8ebf0e0
