@@ -6,10 +6,12 @@ MIDIScout desktop releases are produced by the GitHub Actions workflow at `.gith
 
 1. Open **Actions → Wails build** in GitHub.
 2. Run the workflow manually with **Run workflow**.
-3. Wait for both current platform jobs to finish:
+3. Wait for all current platform jobs to finish:
+   - `linux/amd64` on `ubuntu-latest`
    - `windows/amd64` on `windows-latest`
    - `darwin/universal` on `macos-15-intel`
 4. Download and inspect the workflow artifacts:
+   - `MIDIScout-Linux` → `MIDIScout-Linux-x86_64.AppImage`
    - `MIDIScout-macOS` → `MIDIScout.app.zip`
    - `MIDIScout-Windows` → `MIDIScout.exe`
 
@@ -26,6 +28,7 @@ git push origin vX.Y.Z
 
 On tag builds, each platform job attaches its own artifact to the GitHub Release:
 
+- Linux job attaches `build/bin/MIDIScout-Linux-x86_64.AppImage`
 - macOS job attaches `build/bin/MIDIScout.app.zip`
 - Windows job attaches `build/bin/MIDIScout.exe`
 
@@ -47,10 +50,11 @@ Keep Apple account, team, and certificate details in GitHub Secrets instead of c
 
 ## Current artifact guarantees
 
+- Linux is packaged as an executable AppImage at `MIDIScout-Linux-x86_64.AppImage`.
 - macOS is signed, submitted to Apple notarization, stapled, re-zipped, and uploaded as `MIDIScout.app.zip`.
 - Windows is built and renamed to `MIDIScout.exe`.
 - Windows signing and installer packaging are not enabled yet.
-- Linux AppImage packaging is planned as the next release automation slice.
+- Linux `.deb` and `.rpm` packages are not enabled yet.
 
 ## Local validation
 
@@ -60,4 +64,4 @@ Before pushing workflow changes, run a YAML parse check:
 ruby -e 'require "yaml"; YAML.load_file(".github/workflows/ci.yml"); puts "workflow yaml ok"'
 ```
 
-Full platform validation happens in GitHub Actions because macOS notarization and Windows desktop builds require hosted platform runners and secrets.
+Full platform validation happens in GitHub Actions because Linux AppImage packaging, macOS notarization, and Windows desktop builds require hosted platform runners and secrets. The Linux workflow currently validates that the AppImage file is created and executable; full GUI launch testing remains a later confidence-gate slice.
