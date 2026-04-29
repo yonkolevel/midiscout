@@ -1,6 +1,7 @@
 name: Wails build
 
 on:
+  pull_request:
   push:
     tags:
       # Match any new tag
@@ -31,6 +32,9 @@ jobs:
     runs-on: ${{ matrix.build.os }}
     permissions:
       contents: write
+
+    # PR builds prove the app packages on all platforms without requiring release-only signing secrets.
+    # Tag and manual builds run the signed/notarized release path when configured secrets are available.
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -118,14 +122,14 @@ jobs:
 
       # macOS: import certificate, sign, notarize, staple, and zip the app bundle.
       - name: Import Code Signing Certificate
-        if: startsWith(matrix.build.platform, 'darwin')
+        if: startsWith(matrix.build.platform, 'darwin') && github.event_name != 'pull_request'
         uses: Apple-Actions/import-codesign-certs@v1
         with:
           p12-file-base64: ${{ secrets.APPLE_DEVELOPER_CERTIFICATE_P12_BASE64 }}
           p12-password: ${{ secrets.APPLE_DEVELOPER_CERTIFICATE_PASSWORD }}
 
       - name: Sign macOS App
-        if: startsWith(matrix.build.platform, 'darwin')
+        if: startsWith(matrix.build.platform, 'darwin') && github.event_name != 'pull_request'
         env:
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
         run: |
@@ -150,14 +154,14 @@ jobs:
           codesign --verify --verbose ./build/bin/MIDIScout.app
 
       - name: Create ZIP for notarization
-        if: startsWith(matrix.build.platform, 'darwin')
+        if: startsWith(matrix.build.platform, 'darwin') && github.event_name != 'pull_request'
         run: |
           cd ./build/bin
           ditto -c -k --keepParent MIDIScout.app MIDIScout.app.zip
           echo "Created MIDIScout.app.zip"
 
       - name: Notarize macOS App
-        if: startsWith(matrix.build.platform, 'darwin')
+        if: startsWith(matrix.build.platform, 'darwin') && github.event_name != 'pull_request'
         env:
           APPLE_USERNAME: ${{ secrets.APPLE_USERNAME }}
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
@@ -186,12 +190,20 @@ jobs:
           echo "Notarization complete!"
 
       - name: Re-create ZIP after stapling
-        if: startsWith(matrix.build.platform, 'darwin')
+        if: startsWith(matrix.build.platform, 'darwin') && github.event_name != 'pull_request'
         run: |
           cd ./build/bin
           rm MIDIScout.app.zip
           ditto -c -k --keepParent MIDIScout.app MIDIScout.app.zip
           echo "Created notarized MIDIScout.app.zip"
+
+      - name: Create unsigned macOS ZIP for PR checks
+        if: startsWith(matrix.build.platform, 'darwin') && github.event_name == 'pull_request'
+        run: |
+          cd ./build/bin
+          rm -f MIDIScout.app.zip
+          ditto -c -k --keepParent MIDIScout.app MIDIScout.app.zip
+          echo "Created unsigned MIDIScout.app.zip for PR validation"
 
       - name: Verify macOS release artifact
         if: startsWith(matrix.build.platform, 'darwin')

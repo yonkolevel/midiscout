@@ -2,6 +2,10 @@
 
 MIDIScout desktop releases are produced by the GitHub Actions workflow at `.github/workflows/ci.yml`.
 
+## Pull request build
+
+Every pull request runs the desktop build matrix automatically for Linux, Windows, and macOS. PR builds prove that each platform can compile/package and upload artifacts, but they skip macOS Developer ID signing and notarization so PR validation does not depend on release-only Apple secrets.
+
 ## Release candidate build
 
 1. Open **Actions → Wails build** in GitHub.
@@ -64,4 +68,4 @@ Before pushing workflow changes, run a YAML parse check:
 ruby -e 'require "yaml"; YAML.load_file(".github/workflows/ci.yml"); puts "workflow yaml ok"'
 ```
 
-Full platform validation happens in GitHub Actions because Linux AppImage packaging, macOS notarization, and Windows desktop builds require hosted platform runners and secrets. The Linux workflow currently validates that the AppImage file is created and executable; full GUI launch testing remains a later confidence-gate slice.
+Full platform validation happens in GitHub Actions because Linux AppImage packaging, macOS notarization, and Windows desktop builds require hosted platform runners and secrets. Pull request builds skip macOS signing/notarization, while manual and tag builds run the signed release path. The Linux workflow currently validates that the AppImage file is created and executable; full GUI launch testing remains a later confidence-gate slice.
