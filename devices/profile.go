@@ -1,6 +1,10 @@
 package devices
 
-import "time"
+import (
+	"encoding/json"
+	"fmt"
+	"time"
+)
 
 // ControlType represents the type of MIDI control in a profile.
 type ControlType string
@@ -33,4 +37,36 @@ type Profile struct {
 	CreatedAt   time.Time        `json:"createdAt"`
 	UpdatedAt   time.Time        `json:"updatedAt"`
 	Controls    []ProfileControl `json:"controls"`
+}
+
+// UnmarshalJSON accepts empty strings for createdAt/updatedAt (sent by the
+// frontend when creating new profiles) and treats them as zero time. The
+// store overwrites these fields on save, so empty inputs are valid.
+func (p *Profile) UnmarshalJSON(data []byte) error {
+	type alias Profile
+	aux := &struct {
+		CreatedAt string `json:"createdAt"`
+		UpdatedAt string `json:"updatedAt"`
+		*alias
+	}{alias: (*alias)(p)}
+
+	if err := json.Unmarshal(data, aux); err != nil {
+		return err
+	}
+
+	if aux.CreatedAt != "" {
+		t, err := time.Parse(time.RFC3339, aux.CreatedAt)
+		if err != nil {
+			return fmt.Errorf("createdAt: %w", err)
+		}
+		p.CreatedAt = t
+	}
+	if aux.UpdatedAt != "" {
+		t, err := time.Parse(time.RFC3339, aux.UpdatedAt)
+		if err != nil {
+			return fmt.Errorf("updatedAt: %w", err)
+		}
+		p.UpdatedAt = t
+	}
+	return nil
 }
