@@ -262,6 +262,28 @@ const Toolbar: React.FunctionComponent<IToolbarProps> = ({
 
         <div className="toolbar-divider" />
 
+        {/* App mode toggle */}
+        <div className="flex items-center rounded-md border border-subtle bg-base-200" aria-label="Application mode">
+          <button
+            className={`toolbar-btn !w-auto px-3 gap-1.5 ${appMode === 'monitor' ? 'toolbar-btn-active' : ''}`}
+            onClick={() => onAppModeChange?.('monitor')}
+            title="Monitor - View incoming MIDI messages"
+          >
+            <MonitorIcon />
+            <span className="text-xs font-medium">Monitor</span>
+          </button>
+          <button
+            className={`toolbar-btn !w-auto px-3 gap-1.5 ${appMode === 'emulate' ? 'toolbar-btn-active' : ''}`}
+            onClick={() => onAppModeChange?.('emulate')}
+            title="Emulate - Send MIDI using device profiles"
+          >
+            <EmulateIcon />
+            <span className="text-xs font-medium">Emulate</span>
+          </button>
+        </div>
+
+        <div className="toolbar-divider" />
+
         {/* View mode toggle */}
         <div className="flex items-center rounded-md border border-subtle bg-base-200">
           <button
@@ -289,7 +311,7 @@ const Toolbar: React.FunctionComponent<IToolbarProps> = ({
         )}
       </div>
 
-      {/* Right side: Mode toggle + Export + Status */}
+      {/* Right side: Record + Export + Status */}
       <div className="flex items-center gap-3">
         {/* Record Profile button (monitor mode only) */}
         {appMode === 'monitor' && onRecordProfile && (
@@ -302,26 +324,6 @@ const Toolbar: React.FunctionComponent<IToolbarProps> = ({
             <span className="text-xs">Record Profile</span>
           </button>
         )}
-
-        {/* Monitor/Emulate toggle */}
-        <div className="flex items-center rounded-md border border-subtle bg-base-200">
-          <button
-            className={`toolbar-btn ${appMode === 'monitor' ? 'toolbar-btn-active' : ''}`}
-            onClick={() => onAppModeChange?.('monitor')}
-            title="Monitor - View incoming MIDI messages"
-          >
-            <MonitorIcon />
-          </button>
-          <button
-            className={`toolbar-btn ${appMode === 'emulate' ? 'toolbar-btn-active' : ''}`}
-            onClick={() => onAppModeChange?.('emulate')}
-            title="Emulate - Send MIDI using device profiles"
-          >
-            <EmulateIcon />
-          </button>
-        </div>
-
-        <div className="toolbar-divider" />
 
         {/* Export dropdown */}
         <div className="relative" ref={exportMenuRef}>
