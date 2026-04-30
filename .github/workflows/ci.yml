@@ -49,7 +49,7 @@ jobs:
         if: matrix.build.platform == 'linux/amd64'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libasound2-dev pkg-config
+          sudo apt-get install -y imagemagick libasound2-dev pkg-config
 
       - name: Build Wails app
         # Pinned to a known Snider/build commit instead of @main for reproducible releases.
@@ -82,7 +82,7 @@ jobs:
 
           cp ./build/bin/MIDIScout "$appdir/usr/bin/MIDIScout"
           chmod +x "$appdir/usr/bin/MIDIScout"
-          cp ./build/appicon.png "$appdir/usr/share/icons/hicolor/256x256/apps/MIDIScout.png"
+          convert ./build/appicon.png -resize 256x256 "$appdir/usr/share/icons/hicolor/256x256/apps/MIDIScout.png"
 
           cat > "$appdir/usr/share/applications/MIDIScout.desktop" <<'DESKTOP'
           [Desktop Entry]
