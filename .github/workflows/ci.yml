@@ -1,6 +1,7 @@
 name: Wails build
 
 on:
+  pull_request:
   push:
     tags:
       # Match any new tag
@@ -19,6 +20,9 @@ jobs:
       matrix:
         build:
           - name: 'MIDIScout'
+            platform: 'linux/amd64'
+            os: 'ubuntu-latest'
+          - name: 'MIDIScout'
             platform: 'windows/amd64'
             os: 'windows-latest'
           - name: 'MIDIScout'
@@ -28,6 +32,8 @@ jobs:
     runs-on: ${{ matrix.build.os }}
     permissions:
       contents: write
+
+    # PR, manual, and tag builds run the signed/notarized macOS path using repository secrets.
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -37,6 +43,12 @@ jobs:
       - name: Create frontend .env file
         run: |
           echo "VITE_POSTHOG_API_KEY=${{ secrets.VITE_POSTHOG_API_KEY }}" > ./frontend/.env
+
+      - name: Install Linux MIDI build dependencies
+        if: matrix.build.platform == 'linux/amd64'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y imagemagick libasound2-dev pkg-config
 
       - name: Build Wails app
         # Pinned to a known Snider/build commit instead of @main for reproducible releases.
@@ -54,6 +66,65 @@ jobs:
           node-version: '20.x'
           wails-version: 'v2.11.0'
 
+      - name: Package Linux AppImage
+        if: matrix.build.platform == 'linux/amd64'
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: 1
+          ARCH: x86_64
+        run: |
+          set -euo pipefail
+
+          appdir="build/appimage/AppDir"
+          mkdir -p "$appdir/usr/bin"
+          mkdir -p "$appdir/usr/share/applications"
+          mkdir -p "$appdir/usr/share/icons/hicolor/256x256/apps"
+
+          cp ./build/bin/MIDIScout "$appdir/usr/bin/MIDIScout"
+          chmod +x "$appdir/usr/bin/MIDIScout"
+          convert ./build/appicon.png -resize 256x256 "$appdir/usr/share/icons/hicolor/256x256/apps/MIDIScout.png"
+
+          cat > "$appdir/usr/share/applications/MIDIScout.desktop" <<'DESKTOP'
+          [Desktop Entry]
+          Type=Application
+          Name=MIDIScout
+          Comment=Inspect and capture MIDI device traffic
+          Exec=MIDIScout
+          Icon=MIDIScout
+          Terminal=false
+          Categories=Audio;AudioVideo;Utility;
+          DESKTOP
+
+          curl -L --retry 3 -o linuxdeploy-x86_64.AppImage \
+            https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage
+          chmod +x linuxdeploy-x86_64.AppImage
+
+          ./linuxdeploy-x86_64.AppImage \
+            --appdir "$appdir" \
+            --executable "$appdir/usr/bin/MIDIScout" \
+            --desktop-file "$appdir/usr/share/applications/MIDIScout.desktop" \
+            --icon-file "$appdir/usr/share/icons/hicolor/256x256/apps/MIDIScout.png" \
+            --output appimage
+
+          appimage_path="$(find . -maxdepth 1 -name 'MIDIScout*.AppImage' -print -quit)"
+          if [ -z "$appimage_path" ]; then
+            echo "Linux AppImage was not created" >&2
+            exit 1
+          fi
+
+          mv "$appimage_path" ./build/bin/MIDIScout-Linux-x86_64.AppImage
+          chmod +x ./build/bin/MIDIScout-Linux-x86_64.AppImage
+
+      - name: Verify Linux AppImage artifact
+        if: matrix.build.platform == 'linux/amd64'
+        run: test -x ./build/bin/MIDIScout-Linux-x86_64.AppImage
+
+      - name: Upload Linux Artifact
+        if: matrix.build.platform == 'linux/amd64'
+        uses: actions/upload-artifact@v4
+        with:
+          name: MIDIScout-Linux
+          path: ./build/bin/MIDIScout-Linux-x86_64.AppImage
+
       # macOS: import certificate, sign, notarize, staple, and zip the app bundle.
       - name: Import Code Signing Certificate
         if: startsWith(matrix.build.platform, 'darwin')
@@ -64,10 +135,23 @@ jobs:
 
       - name: Sign macOS App
         if: startsWith(matrix.build.platform, 'darwin')
+        env:
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
         run: |
+          set -euo pipefail
+
+          signing_identity="${APPLE_SIGNING_IDENTITY:-}"
+          if [ -z "$signing_identity" ]; then
+            signing_identity="$(security find-identity -v -p codesigning | sed -n 's/.*"\(Developer ID Application:[^"]*\)".*/\1/p' | head -n 1)"
+          fi
+          if [ -z "$signing_identity" ]; then
+            echo "No Developer ID Application signing identity found. Set APPLE_SIGNING_IDENTITY or check the imported certificate." >&2
+            exit 1
+          fi
+
           echo "Signing app..."
           codesign --deep --force --verify --verbose \
-            --sign "${{ secrets.APPLE_SIGNING_IDENTITY }}" \
+            --sign "$signing_identity" \
             --options runtime \
             --entitlements ./build/darwin/entitlements.plist \
             ./build/bin/MIDIScout.app
@@ -86,13 +170,26 @@ jobs:
         env:
           APPLE_USERNAME: ${{ secrets.APPLE_USERNAME }}
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
-          echo "Submitting for notarization..."
-          xcrun notarytool submit ./build/bin/MIDIScout.app.zip \
-            --apple-id "$APPLE_USERNAME" \
-            --password "$APPLE_PASSWORD" \
-            --team-id "${{ secrets.APPLE_TEAM_ID }}" \
+          set -euo pipefail
+
+          team_id="${APPLE_TEAM_ID:-}"
+          if [ -z "$team_id" ]; then
+            team_id="$(security find-identity -v -p codesigning | sed -n 's/.*Developer ID Application:.*(\([A-Z0-9][A-Z0-9]*\))".*/\1/p' | head -n 1)"
+          fi
+
+          notary_args=(
+            --apple-id "$APPLE_USERNAME"
+            --password "$APPLE_PASSWORD"
             --wait
+          )
+          if [ -n "$team_id" ]; then
+            notary_args+=(--team-id "$team_id")
+          fi
+
+          echo "Submitting for notarization..."
+          xcrun notarytool submit ./build/bin/MIDIScout.app.zip "${notary_args[@]}"
           echo "Stapling notarization ticket to app..."
           xcrun stapler staple ./build/bin/MIDIScout.app
           echo "Notarization complete!"
@@ -132,6 +229,13 @@ jobs:
         with:
           name: MIDIScout-Windows
           path: ./build/bin/MIDIScout.exe
+
+      - name: Attach Linux artifact to GitHub Release
+        uses: softprops/action-gh-release@v2
+        if: startsWith(github.ref, 'refs/tags/') && matrix.build.platform == 'linux/amd64'
+        with:
+          files: ./build/bin/MIDIScout-Linux-x86_64.AppImage
+          fail_on_unmatched_files: true
 
       - name: Attach macOS artifact to GitHub Release
         uses: softprops/action-gh-release@v2
