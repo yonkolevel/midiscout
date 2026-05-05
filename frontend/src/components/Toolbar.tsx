@@ -156,16 +156,20 @@ const EmulateIcon = () => (
   </svg>
 );
 
-// Record icon (circle)
+// Record icon (filled circle inside outlined ring — distinguishes "record"
+// from a generic dot and reads at small sizes)
 const RecordIcon = () => (
   <svg
     xmlns="http://www.w3.org/2000/svg"
-    width={14}
-    height={14}
+    width={16}
+    height={16}
     viewBox="0 0 24 24"
-    fill="currentColor"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth={2}
   >
-    <circle cx="12" cy="12" r="8" />
+    <circle cx="12" cy="12" r="9" />
+    <circle cx="12" cy="12" r="4" fill="currentColor" />
   </svg>
 );
 
@@ -316,12 +320,12 @@ const Toolbar: React.FunctionComponent<IToolbarProps> = ({
         {/* Record Profile button (monitor mode only) */}
         {appMode === 'monitor' && onRecordProfile && (
           <button
-            className="toolbar-btn flex items-center gap-1.5 text-error hover:bg-error/10"
+            className="toolbar-btn !w-auto px-3 gap-1.5"
             onClick={onRecordProfile}
             title="Record a device profile"
           >
             <RecordIcon />
-            <span className="text-xs">Record Profile</span>
+            <span className="text-xs font-medium">Record Profile</span>
           </button>
         )}
 
