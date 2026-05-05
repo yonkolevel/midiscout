@@ -33,6 +33,11 @@ npm run build        # TypeScript check + production build
 
 # Go backend only
 go build ./...       # Check Go compilation
+go test ./devices/... # Run device package tests
+go test ./cmd/midiscout-cli/... # Run CLI tests
+
+# CLI binary
+go build -o build/bin/midiscout-cli ./cmd/midiscout-cli/  # Build CLI
 ```
 
 ## Architecture
@@ -43,10 +48,26 @@ MIDIScout is a Wails v2 desktop app with Go backend and React frontend communica
 
 - **main.go** - Entry point, Wails app initialization, menu setup
 - **app.go** - App struct with lifecycle methods (startup/shutdown), Wails context binding, export functions
-- **devices/** - Core MIDI logic:
+- **wails_emitter.go** - WailsEventEmitter: adapts EventEmitter interface to Wails runtime
+- **devices/** - Core MIDI logic (Wails-independent via EventEmitter interface):
+  - `emitter.go` - EventEmitter interface (Emit, LogError, LogInfo)
   - `midi.go` - Scout struct: device watching (500ms polling), MIDI message listeners for all message types
+  - `event_store.go` - EventStore: grouped event correlation (notes, CC, pitch bend)
   - `store.go` - MidiDataStore: thread-safe message storage with RWMutex
-  - `devices.go` - MIDIDevice and MIDIMessage models
+  - `devices.go` - MIDIDevice model
+  - `events.go` - GroupedEvent, EventKey, EventType models
+
+### CLI (`cmd/midiscout-cli/`)
+
+- **main.go** - Entry point, subcommand routing
+- **cli_emitter.go** - CLIEventEmitter: writes JSONL to stdout, log JSON to stderr
+- **filters.go** - CLIFilter: device/type/channel filtering with clock/active-sensing exclusion
+- **cmd_devices.go** - `devices` command: list MIDI devices as JSON
+- **cmd_listen.go** - `listen` command: stream MIDI as JSONL with filters, duration, max
+- **cmd_export.go** - `export` command: batch capture to JSON/CSV
+- **cmd_virtual.go** - `virtual` command: create virtual MIDI port, stream JSONL
+- **cmd_spy.go** - `spy` command: spy on output ports, stream JSONL
+- **cmd_version.go** - `version` command: print version JSON
 
 ### Frontend (React/TypeScript)
 
@@ -74,7 +95,8 @@ Frontend emits events to backend:
 
 ### Data Flow
 
-MIDI Device → Scout (listener) → MidiDataStore → EventsEmit("midi_message") → React state → MessagesTable
+**GUI**: MIDI Device → Scout (listener) → MidiDataStore → WailsEventEmitter → React state → MessagesTable
+**CLI**: MIDI Device → Scout (listener) → MidiDataStore → CLIEventEmitter → JSONL stdout
 
 ### MIDI Message Types Supported
 
@@ -82,6 +104,42 @@ Channel Voice: NoteOn, NoteOff, ControlChange, ProgramChange, Aftertouch (poly),
 System: SysEx, SongPosition, SongSelect, TuneRequest, QuarterFrame (MTC), TimingClock, Start, Continue, Stop, Reset
 
 Note: Active Sensing is disabled by default (too noisy). Enable via `midi.UseActiveSense()` in midi.go if needed.
+
+## MIDIScout CLI (for agents)
+
+The CLI binary at `./build/bin/midiscout-cli` exposes MIDI features as structured JSON, making it callable by agents and LLMs. If the binary doesn't exist, build it first: `go build -o build/bin/midiscout-cli ./cmd/midiscout-cli/`
+
+**Quick reference:**
+
+```bash
+# List connected MIDI devices (JSON array)
+./build/bin/midiscout-cli devices
+
+# Stream MIDI messages as JSONL (stops after 10 messages or 30s)
+./build/bin/midiscout-cli listen --max 10 --duration 30s
+
+# Filter by device, type, or channel
+./build/bin/midiscout-cli listen --device "Keyboard" --type NoteOn --channel 1
+
+# Batch capture to JSON file
+./build/bin/midiscout-cli export --duration 5s --output /tmp/capture.json
+
+# Batch capture to CSV
+./build/bin/midiscout-cli export --duration 5s --format csv --output /tmp/capture.csv
+
+# Create virtual MIDI port (other apps can send to "MIDIScout")
+./build/bin/midiscout-cli virtual
+
+# List available output ports
+./build/bin/midiscout-cli spy --list
+
+# Spy on an output port (intercept + forward + log as JSONL)
+./build/bin/midiscout-cli spy "IAC Driver Bus 1"
+```
+
+**Output conventions:** stdout = structured data (JSON or JSONL), stderr = log lines as `{"level":"error|info","message":"..."}`. TimingClock and ActiveSensing are excluded by default (use `--include-clock` / `--include-active-sensing`).
+
+For full flag reference and examples, see `.claude/skills/midiscout-cli/SKILL.md`.
 
 ## Key Dependencies
 

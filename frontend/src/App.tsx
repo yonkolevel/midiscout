@@ -12,6 +12,11 @@ import {
   EnableVirtualDestination,
   DisableVirtualDestination,
   IsVirtualDestinationEnabled,
+  EnableVirtualOutput,
+  DisableVirtualOutput,
+  IsVirtualOutputEnabled,
+  SendNoteOn,
+  SendNoteOff,
   GetOutputPorts,
   SpyOnOutput,
   UnspyOutput,
@@ -19,11 +24,15 @@ import {
 } from '../wailsjs/go/main/App';
 import { Filter, MIDIDevice, MIDIMessage } from './types';
 import { ViewMode, GroupedEvent } from './types/events';
+import { AppMode } from './types/profiles';
 import FeedbackModal from './components/FeedbackModal';
+import EmulationView from './components/emulation/EmulationView';
+import RecordProfileModal from './components/emulation/RecordProfileModal';
 import posthog from 'posthog-js';
 import { useSelection } from './hooks/useSelection';
 import { useLocalStorage } from './hooks/useLocalStorage';
 import { useGroupedEvents } from './hooks/useGroupedEvents';
+import { useProfiles } from './hooks/useProfiles';
 
 function App() {
   const [midiDevices, setMIDIDevices] = useState<MIDIDevice[]>([]);
@@ -36,12 +45,16 @@ function App() {
   const [favorites, setFavorites] = useLocalStorage<string[]>('midiscout-favorites', []);
   const [sidebarCollapsed, setSidebarCollapsed] = useLocalStorage('midiscout-sidebar-collapsed', false);
   const [viewMode, setViewMode] = useLocalStorage<ViewMode>('midiscout-view-mode', 'grouped');
+  const [appMode, setAppMode] = useLocalStorage<AppMode>('midiscout-app-mode', 'monitor');
   const selection = useSelection();
   const eventSelection = useSelection<string>();
   const groupedEvents = useGroupedEvents();
+  const profilesHook = useProfiles();
+  const [showRecordModal, setShowRecordModal] = useState(false);
 
-  // Virtual destination and output spy state
+  // Virtual destination, virtual output, and output spy state
   const [isVirtualEnabled, setIsVirtualEnabled] = useState(false);
+  const [isVirtualOutputEnabled, setIsVirtualOutputEnabled] = useState(false);
   const [outputPorts, setOutputPorts] = useState<string[]>([]);
   const [spyingOutputs, setSpyingOutputs] = useState<string[]>([]);
 
@@ -109,6 +122,9 @@ function App() {
         const virtualEnabled = await IsVirtualDestinationEnabled();
         setIsVirtualEnabled(virtualEnabled);
 
+        const virtualOutputEnabled = await IsVirtualOutputEnabled();
+        setIsVirtualOutputEnabled(virtualOutputEnabled);
+
         const ports = await GetOutputPorts();
         setOutputPorts(ports || []);
 
@@ -125,6 +141,9 @@ function App() {
     EventsOn('virtual_enabled', (enabled: boolean) => {
       setIsVirtualEnabled(enabled);
     });
+    EventsOn('virtual_output_enabled', (enabled: boolean) => {
+      setIsVirtualOutputEnabled(enabled);
+    });
     EventsOn('spy_started', (outputName: string) => {
       setSpyingOutputs((prev) => [...prev, outputName]);
     });
@@ -134,6 +153,7 @@ function App() {
 
     return () => {
       EventsOff('virtual_enabled');
+      EventsOff('virtual_output_enabled');
       EventsOff('spy_started');
       EventsOff('spy_stopped');
     };
@@ -162,6 +182,34 @@ function App() {
       setIsVirtualEnabled(enabled);
     } catch (error) {
       console.error('Failed to toggle virtual destination:', error);
+    }
+  }, []);
+
+  const handleToggleVirtualOutput = useCallback(async (enabled: boolean) => {
+    try {
+      if (enabled) {
+        await EnableVirtualOutput();
+      } else {
+        await DisableVirtualOutput();
+      }
+      setIsVirtualOutputEnabled(enabled);
+    } catch (error) {
+      console.error('Failed to toggle virtual output:', error);
+    }
+  }, []);
+
+  const handleSendTestNote = useCallback(async () => {
+    try {
+      await SendNoteOn(1, 60, 100);
+      setTimeout(async () => {
+        try {
+          await SendNoteOff(1, 60);
+        } catch (error) {
+          console.error('Failed to send NoteOff:', error);
+        }
+      }, 300);
+    } catch (error) {
+      console.error('Failed to send test note:', error);
     }
   }, []);
 
@@ -286,9 +334,18 @@ function App() {
             onToggleCollapse={() => setSidebarCollapsed(!sidebarCollapsed)}
             isVirtualEnabled={isVirtualEnabled}
             onToggleVirtual={handleToggleVirtual}
+            isVirtualOutputEnabled={isVirtualOutputEnabled}
+            onToggleVirtualOutput={handleToggleVirtualOutput}
+            onSendTestNote={handleSendTestNote}
             outputPorts={outputPorts}
             spyingOutputs={spyingOutputs}
             onToggleSpyOutput={handleToggleSpyOutput}
+            appMode={appMode}
+            profiles={profilesHook.profiles}
+            selectedProfileId={profilesHook.selectedProfileId}
+            onSelectProfile={profilesHook.setSelectedProfileId}
+            onDeleteProfile={profilesHook.deleteProfile}
+            onRecordProfile={() => setShowRecordModal(true)}
           />
         </aside>
 
@@ -319,54 +376,82 @@ function App() {
             viewMode={viewMode}
             onViewModeChange={setViewMode}
             activeEventCount={groupedEvents.activeCount}
+            appMode={appMode}
+            onAppModeChange={setAppMode}
+            onRecordProfile={() => setShowRecordModal(true)}
           />
 
-          <FiltersBar onFilterChange={setFilter} />
+          {appMode === 'monitor' ? (
+            <>
+              <FiltersBar onFilterChange={setFilter} />
 
-          <EventsDisplay
-            viewMode={viewMode}
-            groupedEvents={groupedEvents.events}
-            selectedEventIds={eventSelection.selectedIds}
-            onToggleEventSelection={handleEventToggleSelection}
-            onEventDoubleClick={handleEventDoubleClick}
-            messages={midiMessages}
-            selectedDevice={selectedDevice}
-            filter={filter}
-            selectedMessageIds={selection.selectedIds}
-            onToggleMessageSelection={selection.toggleSelection}
-            onMessageDoubleClick={handleRowDoubleClick}
-          />
+              <EventsDisplay
+                viewMode={viewMode}
+                groupedEvents={groupedEvents.events}
+                selectedEventIds={eventSelection.selectedIds}
+                onToggleEventSelection={handleEventToggleSelection}
+                onEventDoubleClick={handleEventDoubleClick}
+                messages={midiMessages}
+                selectedDevice={selectedDevice}
+                filter={filter}
+                selectedMessageIds={selection.selectedIds}
+                onToggleMessageSelection={selection.toggleSelection}
+                onMessageDoubleClick={handleRowDoubleClick}
+              />
 
-          {/* Detail Panel - for individual messages */}
-          {detailMessage && (
-            <DetailPanel
-              message={detailMessage}
-              height={detailPanelHeight}
-              onHeightChange={setDetailPanelHeight}
-              onClose={() => setDetailMessage(null)}
+              {/* Detail Panel - for individual messages */}
+              {detailMessage && (
+                <DetailPanel
+                  message={detailMessage}
+                  height={detailPanelHeight}
+                  onHeightChange={setDetailPanelHeight}
+                  onClose={() => setDetailMessage(null)}
+                />
+              )}
+
+              {/* Detail Panel - for grouped events */}
+              {detailEvent && !detailMessage && (
+                <DetailPanel
+                  event={detailEvent}
+                  height={detailPanelHeight}
+                  onHeightChange={setDetailPanelHeight}
+                  onClose={() => setDetailEvent(null)}
+                />
+              )}
+
+              {/* Footer */}
+              <div className="px-4 py-2 border-t border-subtle bg-base-200 flex-shrink-0">
+                <div className="text-xs text-base-content/60">
+                  {midiMessages.length} messages received
+                </div>
+              </div>
+            </>
+          ) : (
+            <EmulationView
+              profile={profilesHook.selectedProfile}
+              isVirtualOutputEnabled={isVirtualOutputEnabled}
             />
           )}
-
-          {/* Detail Panel - for grouped events */}
-          {detailEvent && !detailMessage && (
-            <DetailPanel
-              event={detailEvent}
-              height={detailPanelHeight}
-              onHeightChange={setDetailPanelHeight}
-              onClose={() => setDetailEvent(null)}
-            />
-          )}
-
-          {/* Footer */}
-          <div className="px-4 py-2 border-t border-subtle bg-base-200 flex-shrink-0">
-            <div className="text-xs text-base-content/60">
-              {midiMessages.length} messages received
-            </div>
-          </div>
         </main>
       </div>
 
       <FeedbackModal />
+
+      {showRecordModal && (
+        <RecordProfileModal
+          devices={midiDevices.map((d) => ({
+            id: d.DeviceID,
+            name: d.Name,
+            isConnected: true,
+          }))}
+          isRecording={profilesHook.isRecording}
+          recordingControls={profilesHook.recordingControls}
+          onStartRecording={profilesHook.startRecording}
+          onStopRecording={profilesHook.stopRecording}
+          onSaveProfile={profilesHook.saveProfile}
+          onClose={() => setShowRecordModal(false)}
+        />
+      )}
     </div>
   );
 }

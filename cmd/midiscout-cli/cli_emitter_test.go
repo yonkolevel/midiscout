@@ -1,0 +1,145 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"midiscout/devices"
+	"strings"
+	"sync"
+	"testing"
+)
+
+func TestCLIEventEmitter_EmitWritesJSONL(t *testing.T) {
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+	emitter := NewCLIEventEmitter(&stdout, &stderr)
+
+	msg := devices.MIDIMessage{
+		Type:     devices.NoteOn,
+		Channel:  1,
+		DeviceID: "TestDevice",
+		Note:     60,
+		Velocity: 100,
+		ID:       1,
+	}
+	emitter.Emit("midi_message", &msg)
+
+	line := strings.TrimSpace(stdout.String())
+	var envelope struct {
+		Event string          `json:"event"`
+		Data  json.RawMessage `json:"data"`
+	}
+	if err := json.Unmarshal([]byte(line), &envelope); err != nil {
+		t.Fatalf("invalid JSON: %v\nline: %s", err, line)
+	}
+	if envelope.Event != "midi_message" {
+		t.Errorf("expected event 'midi_message', got %q", envelope.Event)
+	}
+}
+
+func TestCLIEventEmitter_EmitMultipleData(t *testing.T) {
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+	emitter := NewCLIEventEmitter(&stdout, &stderr)
+
+	emitter.Emit("connected_devices", map[string]bool{"Device1": true})
+
+	line := strings.TrimSpace(stdout.String())
+	var envelope struct {
+		Event string          `json:"event"`
+		Data  json.RawMessage `json:"data"`
+	}
+	if err := json.Unmarshal([]byte(line), &envelope); err != nil {
+		t.Fatalf("invalid JSON: %v\nline: %s", err, line)
+	}
+	if envelope.Event != "connected_devices" {
+		t.Errorf("expected event 'connected_devices', got %q", envelope.Event)
+	}
+}
+
+func TestCLIEventEmitter_LogErrorWritesToStderr(t *testing.T) {
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+	emitter := NewCLIEventEmitter(&stdout, &stderr)
+
+	emitter.LogError("something went wrong")
+
+	if stdout.Len() != 0 {
+		t.Error("expected no stdout output for LogError")
+	}
+
+	line := strings.TrimSpace(stderr.String())
+	var logEntry struct {
+		Level   string `json:"level"`
+		Message string `json:"message"`
+	}
+	if err := json.Unmarshal([]byte(line), &logEntry); err != nil {
+		t.Fatalf("invalid JSON: %v\nline: %s", err, line)
+	}
+	if logEntry.Level != "error" {
+		t.Errorf("expected level 'error', got %q", logEntry.Level)
+	}
+	if logEntry.Message != "something went wrong" {
+		t.Errorf("expected message 'something went wrong', got %q", logEntry.Message)
+	}
+}
+
+func TestCLIEventEmitter_LogInfoWritesToStderr(t *testing.T) {
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+	emitter := NewCLIEventEmitter(&stdout, &stderr)
+
+	emitter.LogInfo("device connected")
+
+	if stdout.Len() != 0 {
+		t.Error("expected no stdout output for LogInfo")
+	}
+
+	line := strings.TrimSpace(stderr.String())
+	var logEntry struct {
+		Level   string `json:"level"`
+		Message string `json:"message"`
+	}
+	if err := json.Unmarshal([]byte(line), &logEntry); err != nil {
+		t.Fatalf("invalid JSON: %v\nline: %s", err, line)
+	}
+	if logEntry.Level != "info" {
+		t.Errorf("expected level 'info', got %q", logEntry.Level)
+	}
+}
+
+func TestCLIEventEmitter_ConcurrentEmit(t *testing.T) {
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+	emitter := NewCLIEventEmitter(&stdout, &stderr)
+
+	var wg sync.WaitGroup
+	const n = 100
+	wg.Add(n)
+	for i := 0; i < n; i++ {
+		go func(id int) {
+			defer wg.Done()
+			emitter.Emit("midi_message", &devices.MIDIMessage{ID: id, Type: devices.NoteOn})
+		}(i)
+	}
+	wg.Wait()
+
+	lines := strings.Split(strings.TrimSpace(stdout.String()), "\n")
+	if len(lines) != n {
+		t.Fatalf("expected %d lines, got %d", n, len(lines))
+	}
+
+	// Every line should be valid JSON
+	for i, line := range lines {
+		var envelope struct {
+			Event string          `json:"event"`
+			Data  json.RawMessage `json:"data"`
+		}
+		if err := json.Unmarshal([]byte(line), &envelope); err != nil {
+			t.Errorf("line %d invalid JSON: %v\nline: %s", i, err, line)
+		}
+	}
+}
+
+// Verify CLIEventEmitter satisfies EventEmitter at compile time.
+var _ devices.EventEmitter = (*CLIEventEmitter)(nil)
