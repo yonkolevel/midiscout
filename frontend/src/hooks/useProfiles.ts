@@ -39,12 +39,8 @@ export function useProfiles() {
   }, []);
 
   const saveProfile = useCallback(async (profile: Profile) => {
-    try {
-      await SaveProfile(profile as any);
-      await loadProfiles();
-    } catch (error) {
-      console.error('Failed to save profile:', error);
-    }
+    await SaveProfile(profile as any);
+    await loadProfiles();
   }, [loadProfiles]);
 
   const deleteProfile = useCallback(async (id: string) => {

@@ -21,6 +21,40 @@ Every pull request runs the desktop build matrix automatically for Linux, Window
 
 This manual run is the release-candidate confidence check. It does not publish a GitHub Release.
 
+## Profile and emulation checks
+
+Before a release containing profile/emulation changes:
+
+```bash
+go test ./...
+go test -race ./...
+(cd frontend && npm run test:run && npm run build)
+# macOS/Linux only: creates a virtual MIDI port, never targets physical hardware.
+# Close any running MIDIScout virtual output first.
+MIDISCOUT_MIDI_SMOKE=1 go test ./devices -run TestProfileVirtualMIDIRoundTrip -count=2
+# Regenerates Wails bindings and packages the already-built frontend locally.
+wails build -m -nosyncgomod -s
+```
+
+The opt-in round trip checks actual OS MIDI delivery of notes, CC, pitch bend,
+centering, and channel pressure, then records, saves, reloads, and deletes the
+resulting profile in a temporary directory. It is not a physical-device or
+full desktop UI test. The frontend tests cover save failure/retry, edited names,
+trailing slider values, disabled output, note release, and pitch-bend centering.
+
+Before publishing, also test with a connected controller and a receiving MIDI
+app:
+
+- Record all supported controls; rename one, discover another, stop, save, and
+  reopen the profile. Confirm the edited name and ranges survived.
+- Cancel a recording, then record again; verify normal Monitor filtering,
+  grouped events, selection, and export still work.
+- In Emulate mode, confirm note press/release, CC and pressure final values,
+  pitch-bend return to center, sent-message feedback, and the disabled-output
+  warning. Confirm the receiving app gets the values shown by MIDIScout.
+- Record the tested commit, OS, controller, and receiving app in the PR. An
+  unavailable controller is an outstanding check, not a passing result.
+
 ## Tag release
 
 Push a version tag to publish release assets:
