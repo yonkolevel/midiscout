@@ -8,7 +8,7 @@ interface RecordProfileModalProps {
   recordingControls: ProfileControl[];
   onStartRecording: (deviceId: string) => void;
   onStopRecording: () => Promise<ProfileControl[]>;
-  onSaveProfile: (profile: Profile) => void;
+  onSaveProfile: (profile: Profile) => Promise<void>;
   onClose: () => void;
 }
 
@@ -25,7 +25,10 @@ const RecordProfileModal: React.FC<RecordProfileModalProps> = ({
   const [selectedDeviceId, setSelectedDeviceId] = useState(devices[0]?.id || '');
   const [profileName, setProfileName] = useState('');
   const [editableControls, setEditableControls] = useState<ProfileControl[]>([]);
+  const [controlNames, setControlNames] = useState<Record<string, string>>({});
   const [showNameInput, setShowNameInput] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [error, setError] = useState('');
 
   useEffect(() => {
     dialogRef.current?.showModal();
@@ -46,8 +49,10 @@ const RecordProfileModal: React.FC<RecordProfileModalProps> = ({
     setShowNameInput(true);
   }, [onStopRecording]);
 
-  const handleSave = useCallback(() => {
-    if (!profileName.trim()) return;
+  const handleSave = useCallback(async () => {
+    if (!profileName.trim() || isSaving) return;
+    setIsSaving(true);
+    setError('');
     const profile: Profile = {
       id: '',
       name: profileName.trim(),
@@ -55,23 +60,30 @@ const RecordProfileModal: React.FC<RecordProfileModalProps> = ({
       deviceId: selectedDeviceId,
       createdAt: '',
       updatedAt: '',
-      controls: editableControls,
+      controls: editableControls.map((control) => ({
+        ...control, name: controlNames[control.id] ?? control.name,
+      })),
     };
-    onSaveProfile(profile);
-    onClose();
-  }, [profileName, selectedDeviceId, editableControls, onSaveProfile, onClose]);
+    try {
+      await onSaveProfile(profile);
+      onClose();
+    } catch (error) {
+      setError(`Failed to save profile: ${error instanceof Error ? error.message : String(error)}`);
+    } finally {
+      setIsSaving(false);
+    }
+  }, [profileName, selectedDeviceId, editableControls, controlNames, onSaveProfile, onClose, isSaving]);
 
   const handleCancel = useCallback(async () => {
+    if (isSaving) return;
     if (isRecording) {
       await onStopRecording();
     }
     onClose();
-  }, [isRecording, onStopRecording, onClose]);
+  }, [isRecording, onStopRecording, onClose, isSaving]);
 
   const handleControlNameChange = useCallback((id: string, newName: string) => {
-    setEditableControls((prev) =>
-      prev.map((c) => (c.id === id ? { ...c, name: newName } : c))
-    );
+    setControlNames((prev) => ({ ...prev, [id]: newName }));
   }, []);
 
   const controlTypeBadge = (type: string) => {
@@ -85,9 +97,11 @@ const RecordProfileModal: React.FC<RecordProfileModalProps> = ({
   };
 
   return (
-    <dialog ref={dialogRef} className="modal" onClose={handleCancel}>
+    <dialog ref={dialogRef} className="modal" onClose={handleCancel}
+      onCancel={(event) => { if (isSaving) event.preventDefault(); }}>
       <div className="modal-box max-w-lg">
         <h3 className="font-bold text-lg mb-4">Record Profile</h3>
+        {error && <p role="alert" className="text-error text-sm mb-4">{error}</p>}
 
         {!isRecording && !showNameInput && (
           <div className="space-y-4">
@@ -157,7 +171,7 @@ const RecordProfileModal: React.FC<RecordProfileModalProps> = ({
                           <input
                             type="text"
                             className="input input-xs input-bordered w-full max-w-[150px]"
-                            value={ctrl.name}
+                            value={controlNames[ctrl.id] ?? ctrl.name}
                             onChange={(e) => handleControlNameChange(ctrl.id, e.target.value)}
                           />
                         </td>
@@ -208,6 +222,7 @@ const RecordProfileModal: React.FC<RecordProfileModalProps> = ({
                 className="input input-bordered input-sm w-full"
                 placeholder="e.g. My MIDI Controller"
                 value={profileName}
+                disabled={isSaving}
                 onChange={(e) => setProfileName(e.target.value)}
                 autoFocus
                 onKeyDown={(e) => {
@@ -216,22 +231,22 @@ const RecordProfileModal: React.FC<RecordProfileModalProps> = ({
               />
             </div>
             <div className="modal-action">
-              <button className="btn btn-sm" onClick={handleCancel}>
+              <button className="btn btn-sm" onClick={handleCancel} disabled={isSaving}>
                 Cancel
               </button>
               <button
                 className="btn btn-sm btn-primary"
                 onClick={handleSave}
-                disabled={!profileName.trim()}
+                disabled={!profileName.trim() || isSaving}
               >
-                Save Profile
+                {isSaving ? 'Saving…' : 'Save Profile'}
               </button>
             </div>
           </div>
         )}
       </div>
       <form method="dialog" className="modal-backdrop">
-        <button onClick={handleCancel}>close</button>
+        <button onClick={handleCancel} disabled={isSaving}>close</button>
       </form>
     </dialog>
   );
