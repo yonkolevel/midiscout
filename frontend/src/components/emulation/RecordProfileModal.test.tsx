@@ -88,6 +88,15 @@ describe('profile recording', () => {
     expect(screen.queryByText('Recording closed')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /sav/i })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'close' })).toBeDisabled();
+
+    // JSDOM does not implement native dialog dismissal; test the cancel-event contract.
+    const dialog = screen.getByRole('dialog');
+    const pendingCancel = new Event('cancel', { cancelable: true });
+    fireEvent(dialog, pendingCancel);
+    expect(pendingCancel.defaultPrevented).toBe(true);
+    expect(dialog).toBeInTheDocument();
+
     fireEvent.keyDown(screen.getByPlaceholderText('e.g. My MIDI Controller'), { key: 'Enter' });
     expect(SaveProfile).toHaveBeenCalledTimes(1);
 
@@ -95,6 +104,9 @@ describe('profile recording', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Disk full');
     expect(screen.getByPlaceholderText('e.g. My MIDI Controller')).toHaveValue('My controller');
     expect(screen.queryByText('Recording closed')).not.toBeInTheDocument();
+    const failedCancel = new Event('cancel', { cancelable: true });
+    fireEvent(dialog, failedCancel);
+    expect(failedCancel.defaultPrevented).toBe(false);
 
     vi.mocked(SaveProfile).mockResolvedValueOnce(undefined);
     fireEvent.click(screen.getByRole('button', { name: 'Save Profile' }));
