@@ -2,6 +2,7 @@ import React from 'react';
 import { GroupedEvent } from '../../types/events';
 import { midiNoteToName, getCCName, formatPitchBend } from '../../utils/midiNames';
 import { EventSparkline } from '../events/EventSparkline';
+import CopyButton from './CopyButton';
 import { EventHeatBar } from '../events/EventHeatBar';
 
 interface GroupedEventDecodedViewProps {
@@ -69,12 +70,16 @@ const GroupedEventDecodedView: React.FC<GroupedEventDecodedViewProps> = ({ event
     return value.toString();
   };
 
+  const currentValue = event.endValue ?? event.dataPoints[event.dataPoints.length - 1]?.value ?? event.startValue;
+
   return (
     <div className="p-4 space-y-4">
       {/* Title and basic info */}
       <div className="flex items-start justify-between">
         <div>
-          <h3 className="text-lg font-medium">{getEventTitle()}</h3>
+          <h3 className="text-lg font-medium">{getEventTitle()}
+            {event.eventType === 'Note' && event.note !== undefined && <CopyButton value={midiNoteToName(event.note)} subject="note" />}
+          </h3>
           <div className="text-sm text-base-content/60 mt-1">
             Device: {event.deviceId} | Channel: {event.channel}
           </div>
@@ -108,6 +113,11 @@ const GroupedEventDecodedView: React.FC<GroupedEventDecodedViewProps> = ({ event
           <span>0ms</span>
           <span>{formatDuration(event.duration)}</span>
         </div>
+      </div>
+
+      <div className="text-sm">
+        {event.state === 'active' ? 'Current' : 'Final'} {getValueLabel()}: <span className="font-mono">{formatValue(currentValue)}</span>
+        <CopyButton value={formatValue(currentValue)} subject="value" />
       </div>
 
       {/* Value statistics */}

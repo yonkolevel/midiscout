@@ -1,7 +1,9 @@
 import * as React from 'react';
+import { eventFilterFor } from '../utils/eventFilter';
 import { Filter, MessageType } from '../types';
 
 interface Props {
+  filter: Filter;
   onFilterChange?: (filter: Filter) => void;
 }
 
@@ -29,11 +31,9 @@ const filters: FilterOption[] = [
   { label: 'Continue', shortLabel: 'Cont', value: MessageType.Continue },
 ];
 
-const FiltersBar: React.FunctionComponent<Props> = ({ onFilterChange }) => {
-  const [filter, setFilter] = React.useState<Filter>('all');
+const FiltersBar: React.FunctionComponent<Props> = ({ filter, onFilterChange }) => {
 
   const handleFilterClick = (option: FilterOption) => {
-    setFilter(option.value);
     onFilterChange?.(option.value);
   };
 
@@ -48,12 +48,16 @@ const FiltersBar: React.FunctionComponent<Props> = ({ onFilterChange }) => {
             }`}
             onClick={() => handleFilterClick(option)}
             title={option.label}
+            aria-pressed={filter === option.value}
           >
             <span className="hidden sm:inline">{option.label}</span>
             <span className="sm:hidden">{option.shortLabel || option.label}</span>
           </button>
         ))}
       </div>
+      {eventFilterFor(filter) === null && <p role="status" className="text-xs text-base-content/60 mt-1">
+        This filter requires Messages. Choose All or a groupable type to use Events.
+      </p>}
     </div>
   );
 };

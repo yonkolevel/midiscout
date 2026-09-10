@@ -7,6 +7,7 @@ import SortableHeader from './table/SortableHeader';
 
 interface IMessagesTableProps {
   messages: MIDIMessage[];
+  emptyMessage?: string;
   selectedDevice?: string;
   filter?: Filter;
   selectedIds: number[];
@@ -85,6 +86,7 @@ type SortColumn = 'ID' | 'Type' | 'Channel' | 'Note';
 
 const MessagesTable: React.FunctionComponent<IMessagesTableProps> = ({
   messages,
+  emptyMessage = 'No messages to display',
   selectedDevice,
   filter,
   selectedIds,
@@ -183,8 +185,8 @@ const MessagesTable: React.FunctionComponent<IMessagesTableProps> = ({
           </tbody>
         </table>
         {sortedData.length === 0 && (
-          <div className="flex items-center justify-center h-32 text-base-content/50 text-sm">
-            No messages to display
+          <div role="status" className="flex items-center justify-center h-32 text-base-content/50 text-sm">
+            {emptyMessage}
           </div>
         )}
       </div>

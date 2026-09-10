@@ -10,6 +10,7 @@ import GroupedEventDecodedView from './detail/GroupedEventDecodedView';
 interface DetailPanelProps {
   message?: MIDIMessage | null;
   event?: GroupedEvent | null;
+  unavailable?: boolean;
   height: number;
   onHeightChange: (height: number) => void;
   onClose: () => void;
@@ -58,6 +59,7 @@ const ChevronDownIcon = () => (
 const DetailPanel: React.FC<DetailPanelProps> = ({
   message,
   event,
+  unavailable = false,
   height,
   onHeightChange,
   onClose,
@@ -75,7 +77,7 @@ const DetailPanel: React.FC<DetailPanelProps> = ({
   );
 
   // Show nothing if neither message nor event is provided
-  if (!message && !event) {
+  if (!message && !event && !unavailable) {
     return null;
   }
 
@@ -90,7 +92,7 @@ const DetailPanel: React.FC<DetailPanelProps> = ({
   const showRawTab = !!message;
 
   return (
-    <div className="flex flex-col border-t border-subtle bg-base-100" style={{ height }}>
+    <section aria-label="Inspector" className="flex flex-col border-t border-subtle bg-base-100" style={{ height }}>
       <ResizeHandle onResize={handleResize} />
 
       {/* Header */}
@@ -102,7 +104,7 @@ const DetailPanel: React.FC<DetailPanelProps> = ({
               className={`tab-pill ${activeTab === 'decoded' ? 'tab-pill-active' : 'tab-pill-inactive'}`}
               onClick={() => setActiveTab('decoded')}
             >
-              {event ? 'Event Details' : 'Decoded'}
+              {unavailable ? 'Entry unavailable' : event ? 'Event Details' : 'Decoded'}
             </button>
             {showRawTab && (
               <button
@@ -130,7 +132,9 @@ const DetailPanel: React.FC<DetailPanelProps> = ({
 
       {/* Content */}
       <div className="flex-1 overflow-auto">
-        {message ? (
+        {unavailable ? (
+          <p role="status" className="p-4">This entry is no longer retained.</p>
+        ) : message ? (
           activeTab === 'decoded' ? (
             <DecodedView message={message} />
           ) : (
@@ -140,7 +144,7 @@ const DetailPanel: React.FC<DetailPanelProps> = ({
           <GroupedEventDecodedView event={event} />
         ) : null}
       </div>
-    </div>
+    </section>
   );
 };
 

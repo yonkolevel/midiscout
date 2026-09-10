@@ -169,6 +169,8 @@ it('keeps the topology subscription useful after failed hydration', async () => 
   const error = vi.spyOn(console, 'error').mockImplementation(() => {});
   render(<App />);
   await waitFor(() => expect(error).toHaveBeenCalledWith('Failed to load connected devices:', failure));
+  expect(screen.getByText('Input discovery unavailable. Waiting for a device update or Virtual Input.')).toBeInTheDocument();
+  expect(screen.queryByText('No input devices connected. Connect a MIDI input or enable Virtual Input.')).not.toBeInTheDocument();
   act(() => bridge.emit('connected_devices', { 'Recovered Keyboard': true }));
   expect(screen.getByText('Recovered Keyboard')).toBeInTheDocument();
   act(() => bridge.emit('connected_devices', {}));
@@ -623,4 +625,260 @@ it('edits the actual recorded control name with native select-all and Backspace 
   expect(input).toHaveValue('');
   expect(screen.getByTitle('Delete 1 selected')).toBeInTheDocument();
   expect(bridge.runtime.EventsEmit).not.toHaveBeenCalledWith('delete_messages', expect.anything());
+});
+
+it.each([
+  ['SysEx', 'SysEx'], ['Program Change', 'ProgramChange'], ['Clock', 'TimingClock'],
+  ['Start', 'Start'], ['Stop', 'Stop'], ['Continue', 'Continue'],
+])('selects Messages for %s and preserves the controlled filter across modes (AE6)', async (label, type) => {
+  localStorage.setItem('midiscout-view-mode', JSON.stringify('grouped'));
+  render(<App />);
+  receiveNote();
+  await screen.findByText('Capturing');
+  act(() => bridge.emit('midi_message', { ID: 43, Type: type, Channel: 0, Note: 7, Data: [1, 2], DeviceID: 'Fixture Keyboard' }));
+  fireEvent.click(screen.getByTitle(label));
+  expect(screen.getByRole('grid', { name: 'Messages' })).toHaveTextContent(type);
+  expect(screen.queryByText('Note 60, Vel 100')).not.toBeInTheDocument();
+  expect(screen.getByTitle(label)).toHaveAttribute('aria-pressed', 'true');
+  fireEvent.click(screen.getByTitle('Grouped view - Shows related MIDI events together'));
+  expect(screen.getByRole('grid', { name: 'Messages' })).toBeInTheDocument();
+  expect(JSON.parse(localStorage.getItem('midiscout-view-mode')!)).toBe('flat');
+  expect(screen.getByText('This filter requires Messages. Choose All or a groupable type to use Events.')).toBeInTheDocument();
+  fireEvent.click(screen.getByTitle('Emulate - Send MIDI using device profiles'));
+  expect(screen.queryByTitle(label)).not.toBeInTheDocument();
+  fireEvent.click(screen.getByTitle('Monitor - View incoming MIDI messages'));
+  expect(screen.getByTitle(label)).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByRole('grid', { name: 'Messages' })).toHaveTextContent(type);
+});
+
+function groupFixture(id = 'note-60') {
+  return { id, eventType: 'Note', state: 'active', deviceId: 'Fixture Keyboard', channel: 1,
+    startTime: 123, endTime: null, duration: 0, note: 60, startValue: 100, peakValue: 100, minValue: 100,
+    dataPoints: [{ timestamp: 123, value: 100 }], messageIds: [42] };
+}
+
+function frameHarness() {
+  let next = 0;
+  const frames = new Map<number, FrameRequestCallback>();
+  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => { frames.set(++next, callback); return next; });
+  vi.stubGlobal('cancelAnimationFrame', (id: number) => frames.delete(id));
+  return () => act(() => {
+    const pending = [...frames.values()]; frames.clear(); pending.forEach((callback) => callback(0));
+  });
+}
+
+it('keeps an inspected identity live through update, completion and clear (AE7)', async () => {
+  localStorage.setItem('midiscout-view-mode', JSON.stringify('grouped'));
+  const flush = frameHarness();
+  render(<App />);
+  await screen.findByText('Capturing');
+  act(() => bridge.emit('midi_event_start', groupFixture())); flush();
+  fireEvent.doubleClick(screen.getByText('C4'));
+  act(() => bridge.emit('midi_event_update', { eventId: 'note-60', newDataPoint: { timestamp: 150, value: 73 }, peakValue: 100, minValue: 73, duration: 27, messageId: 43 })); flush();
+  expect(screen.getByText('Data Points (2)')).toBeInTheDocument();
+  act(() => bridge.emit('midi_event_end', { eventId: 'note-60', endTime: 200, endValue: 0, duration: 77 })); flush();
+  expect(screen.getByText('Completed')).toBeInTheDocument();
+  expect(screen.queryByText('Active')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByTitle('Clear all messages'));
+  fireEvent.click(screen.getByRole('button', { name: 'Clear capture history' }));
+  expect(screen.getByText('This entry is no longer retained.')).toBeInTheDocument();
+  expect(screen.queryByText('Completed')).not.toBeInTheDocument();
+});
+
+it.each(['trim', 'delete', 'clear'])('shows unavailable instead of a message snapshot after %s', async (removal) => {
+  render(<App />); receiveNote(); await screen.findByText('Capturing');
+  fireEvent.doubleClick(screen.getByText('Note 60, Vel 100'));
+  expect(screen.getByText('C4 (60)')).toBeInTheDocument();
+  if (removal === 'trim') act(() => bridge.emit('midi_messages_trimmed', [42]));
+  if (removal === 'delete') {
+    fireEvent.click(screen.getByText('Note 60, Vel 100'));
+    fireEvent.click(screen.getByTitle('Delete 1 selected'));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete messages' }));
+  }
+  if (removal === 'clear') {
+    fireEvent.click(screen.getByTitle('Clear all messages'));
+    fireEvent.click(screen.getByRole('button', { name: 'Clear capture history' }));
+  }
+  expect(screen.getByText('This entry is no longer retained.')).toBeInTheDocument();
+  expect(screen.queryByText('C4 (60)')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByTitle('Close panel'));
+  expect(screen.queryByText('This entry is no longer retained.')).not.toBeInTheDocument();
+});
+
+it('shows unavailable when the inspected completed group is trimmed, even behind another filter', async () => {
+  localStorage.setItem('midiscout-view-mode', JSON.stringify('grouped'));
+  const flush = frameHarness();
+  render(<App />); await screen.findByText('Capturing');
+  act(() => bridge.emit('midi_event_start', { ...groupFixture(), state: 'completed', endTime: 150 })); flush();
+  fireEvent.doubleClick(screen.getByText('C4'));
+  fireEvent.click(screen.getByTitle('Control Change'));
+  act(() => {
+    for (let i = 0; i < 5000; i++) bridge.emit('midi_event_start', { ...groupFixture(`new-${i}`), state: 'completed', startTime: 200 + i, endTime: 300 + i });
+  }); flush();
+  expect(screen.getByText('This entry is no longer retained.')).toBeInTheDocument();
+  expect(screen.queryByText('Note: C4')).not.toBeInTheDocument();
+});
+
+it.each([
+  ['NoteOff', '80 3C 45'], ['NoteOff', '90 3C 00'], ['ChannelPressure', 'D0 37'],
+  ['PitchBend', 'E0 01 41'], ['SysEx', 'F0 7D 01 F7'], ['TimingClock', 'F8'],
+  ['SongPosition', 'F2 01 02'], ['QuarterFrame', 'F1 21'],
+])('copies preserved exact %s bytes, not normalized fields', async (type, ExactHex) => {
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  vi.stubGlobal('navigator', { clipboard: { writeText } });
+  render(<App />); await screen.findByText('Capturing');
+  act(() => bridge.emit('midi_message', { ID: 44, Type: type, Channel: 1, Note: 60, Velocity: 0, Value: 0, DeviceID: 'Fixture Keyboard', ExactHex }));
+  fireEvent.doubleClick(screen.getByRole('grid').querySelector('tbody tr')!);
+  fireEvent.click(screen.getByRole('button', { name: 'Raw' }));
+  expect(screen.getAllByText(ExactHex).length).toBeGreaterThan(0);
+  fireEvent.click(screen.getByRole('button', { name: 'Copy raw bytes' }));
+  await waitFor(() => expect(writeText).toHaveBeenCalledWith(ExactHex));
+  expect(await screen.findByText('Copied raw bytes')).toHaveAttribute('role', 'status');
+});
+
+it('discloses unavailable original bytes rather than reconstructing them', async () => {
+  render(<App />); receiveNote(); await screen.findByText('Capturing');
+  fireEvent.doubleClick(screen.getByText('Note 60, Vel 100'));
+  fireEvent.click(screen.getByRole('button', { name: 'Raw' }));
+  expect(screen.getByText('Original packet unavailable. Exact bytes cannot be displayed or copied.')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Copy raw bytes' })).not.toBeInTheDocument();
+  expect(screen.queryByText('90 3C 64')).not.toBeInTheDocument();
+});
+
+it('copies a decoded note and value, reports clipboard rejection and supports retry', async () => {
+  const writeText = vi.fn().mockRejectedValueOnce(new Error('Clipboard denied')).mockResolvedValue(undefined);
+  vi.stubGlobal('navigator', { clipboard: { writeText } });
+  render(<App />); receiveNote(); await screen.findByText('Capturing');
+  fireEvent.doubleClick(screen.getByText('Note 60, Vel 100'));
+  fireEvent.click(screen.getByRole('button', { name: 'Copy note' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Could not copy note. Try again.');
+  expect(screen.queryByText('Copied note')).not.toBeInTheDocument();
+  expect(writeText).toHaveBeenCalledWith('C4 (60)');
+  fireEvent.click(screen.getByRole('button', { name: 'Copy note' }));
+  expect(await screen.findByText('Copied note')).toHaveAttribute('role', 'status');
+  fireEvent.click(screen.getByRole('button', { name: 'Copy value' }));
+  expect(await screen.findByText('Copied value')).toBeInTheDocument();
+  expect(writeText).toHaveBeenLastCalledWith('100');
+});
+
+it('copies the currently inspected event value through updates and completion', async () => {
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  vi.stubGlobal('navigator', { clipboard: { writeText } });
+  localStorage.setItem('midiscout-view-mode', JSON.stringify('grouped'));
+  const flush = frameHarness();
+  render(<App />); await screen.findByText('Capturing');
+  act(() => bridge.emit('midi_event_start', groupFixture())); flush();
+  fireEvent.doubleClick(screen.getByText('C4'));
+  fireEvent.click(screen.getByRole('button', { name: 'Copy value' }));
+  await screen.findByText('Copied value');
+  expect(writeText).toHaveBeenLastCalledWith('100');
+  act(() => bridge.emit('midi_event_update', { eventId: 'note-60', newDataPoint: { timestamp: 150, value: 73 }, peakValue: 100, minValue: 73, duration: 27, messageId: 43 })); flush();
+  expect(screen.queryByText('Copied value')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Copy value' }));
+  await screen.findByText('Copied value');
+  expect(writeText).toHaveBeenLastCalledWith('73');
+  act(() => bridge.emit('midi_event_end', { eventId: 'note-60', endTime: 200, endValue: 0, duration: 77 })); flush();
+  fireEvent.click(screen.getByRole('button', { name: 'Copy value' }));
+  await screen.findByText('Copied value');
+  expect(writeText).toHaveBeenLastCalledWith('0');
+  fireEvent.click(screen.getByRole('button', { name: 'Copy note' }));
+  await screen.findByText('Copied note');
+  expect(writeText).toHaveBeenLastCalledWith('C4');
+});
+
+it.each(['flat', 'grouped'])('distinguishes no input and paused empty capture in %s', async (view) => {
+  localStorage.setItem('midiscout-view-mode', JSON.stringify(view));
+  render(<App />); await screen.findByText('Capturing');
+  expect(screen.getByText('No input devices connected. Connect a MIDI input or enable Virtual Input.')).toBeInTheDocument();
+  await act(async () => bridge.emit('connected_devices', { Keyboard: true }));
+  expect(screen.getByText('Waiting for MIDI input.')).toBeInTheDocument();
+  act(() => bridge.emit('capture_state', { initialized: true, available: true, capturing: false, recording: false, revision: 2 }));
+  expect(screen.getByText('Capture is paused. Resume capture to receive MIDI.')).toBeInTheDocument();
+});
+
+it('distinguishes unmatched raw filters from unsupported grouped representation', async () => {
+  localStorage.setItem('midiscout-view-mode', JSON.stringify('grouped'));
+  render(<App />); await screen.findByText('Capturing');
+  act(() => bridge.emit('midi_message', { ID: 1, Type: 'SysEx', Channel: 0, Data: [0x7d, 1], DeviceID: 'Fixture Keyboard' }));
+  expect(screen.getByText('Retained messages have no grouped representation. Choose Messages to inspect them.')).toBeInTheDocument();
+  fireEvent.click(screen.getByTitle('Control Change'));
+  expect(screen.getByText('No events match the current filters.')).toBeInTheDocument();
+  fireEvent.click(screen.getByTitle('Flat view - Shows individual MIDI messages'));
+  expect(screen.getByText('No messages match the current filters.')).toBeInTheDocument();
+});
+
+it.each(['rejected', 'unavailable'])('reports a %s raw clipboard without claiming success', async (failure) => {
+  const writeText = vi.fn().mockRejectedValue(new Error('Denied'));
+  vi.stubGlobal('navigator', failure === 'rejected' ? { clipboard: { writeText } } : {});
+  render(<App />); await screen.findByText('Capturing');
+  act(() => bridge.emit('midi_message', { ID: 44, Type: 'TimingClock', Channel: 0, DeviceID: 'Keyboard', ExactHex: 'F8' }));
+  fireEvent.doubleClick(screen.getByRole('grid').querySelector('tbody tr')!);
+  fireEvent.click(screen.getByRole('button', { name: 'Raw' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Copy raw bytes' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Could not copy raw bytes. Try again.');
+  expect(screen.queryByText('Copied raw bytes')).not.toBeInTheDocument();
+});
+
+it.each(['success', 'failure'])('does not attribute a pending copy %s to a newer live value', async (outcome) => {
+  let finish!: () => void;
+  const writeText = vi.fn(() => new Promise<void>((resolve, reject) => { finish = outcome === 'success' ? resolve : () => reject(new Error('Denied')); }));
+  vi.stubGlobal('navigator', { clipboard: { writeText } });
+  localStorage.setItem('midiscout-view-mode', JSON.stringify('grouped'));
+  const flush = frameHarness();
+  render(<App />); await screen.findByText('Capturing');
+  act(() => bridge.emit('midi_event_start', groupFixture())); flush();
+  fireEvent.doubleClick(screen.getByText('C4'));
+  fireEvent.click(screen.getByRole('button', { name: 'Copy value' }));
+  expect(screen.getByRole('button', { name: 'Copy value' })).toHaveAttribute('aria-disabled', 'true');
+  fireEvent.click(screen.getByRole('button', { name: 'Copy value' }));
+  expect(writeText).toHaveBeenCalledOnce();
+  act(() => bridge.emit('midi_event_update', { eventId: 'note-60', newDataPoint: { timestamp: 150, value: 73 }, peakValue: 100, minValue: 73, duration: 27, messageId: 43 })); flush();
+  await act(async () => finish());
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  expect(screen.queryByText('Copied value')).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Copy value' })).toHaveAttribute('aria-disabled', 'false');
+});
+
+it.each([
+  ['Note On', 'Note'], ['Note Off', 'Note'], ['Aftertouch', 'Note'],
+  ['Control Change', 'ControlChange'], ['Pitch Bend', 'PitchBend'], ['Channel Pressure', 'ChannelPressure'],
+])('keeps groupable %s filtering and highlight in Events across modes', async (label, eventType) => {
+  localStorage.setItem('midiscout-view-mode', JSON.stringify('grouped'));
+  const flush = frameHarness();
+  render(<App />); await screen.findByText('Capturing');
+  act(() => {
+    for (const type of ['Note', 'ControlChange', 'PitchBend', 'ChannelPressure']) {
+      bridge.emit('midi_event_start', { ...groupFixture(type), eventType: type });
+    }
+  }); flush();
+  fireEvent.click(screen.getByTitle(label));
+  const rows = screen.getByRole('grid', { name: 'Events' }).querySelectorAll('tbody > tr');
+  expect(rows).toHaveLength(1);
+  expect(rows[0]).toHaveTextContent(eventType);
+  fireEvent.click(screen.getByTitle('Emulate - Send MIDI using device profiles'));
+  fireEvent.click(screen.getByTitle('Monitor - View incoming MIDI messages'));
+  expect(screen.getByTitle(label)).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByRole('grid', { name: 'Events' }).querySelectorAll('tbody > tr')).toHaveLength(1);
+});
+
+it('retains keyboard copy focus through live inspector updates and completion', async () => {
+  const user = userEvent.setup();
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  vi.stubGlobal('navigator', { clipboard: { writeText } });
+  localStorage.setItem('midiscout-view-mode', JSON.stringify('grouped'));
+  const flush = frameHarness();
+  render(<App />); await screen.findByText('Capturing');
+  act(() => bridge.emit('midi_event_start', groupFixture())); flush();
+  fireEvent.doubleClick(screen.getByText('C4'));
+  screen.getByRole('button', { name: 'Copy value' }).focus();
+  act(() => bridge.emit('midi_event_update', { eventId: 'note-60', newDataPoint: { timestamp: 150, value: 73 }, peakValue: 100, minValue: 73, duration: 27, messageId: 43 })); flush();
+  expect(screen.getByRole('button', { name: 'Copy value' })).toHaveFocus();
+  await user.keyboard('{Enter}');
+  await screen.findByText('Copied value');
+  expect(writeText).toHaveBeenLastCalledWith('73');
+  act(() => bridge.emit('midi_event_end', { eventId: 'note-60', endTime: 200, endValue: 0, duration: 77 })); flush();
+  expect(screen.getByRole('button', { name: 'Copy value' })).toHaveFocus();
+  await user.keyboard(' ');
+  await screen.findByText('Copied value');
+  expect(writeText).toHaveBeenLastCalledWith('0');
 });

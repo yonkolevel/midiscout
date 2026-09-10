@@ -25,6 +25,7 @@ import {
   UnspyOutput,
   GetSpyingOutputs,
 } from '../wailsjs/go/main/App';
+import { eventFilterFor } from './utils/eventFilter';
 import { Filter, MIDIDevice, MIDIMessage } from './types';
 import { ViewMode, GroupedEvent } from './types/events';
 import { AppMode } from './types/profiles';
@@ -41,19 +42,26 @@ import { useProfiles } from './hooks/useProfiles';
 function App() {
   const topologyReady = useRef(false);
   const hydrateTopologyWhenReady = useRef<() => void>(() => {});
+  const [topologyStatus, setTopologyStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [midiDevices, setMIDIDevices] = useState<MIDIDevice[]>([]);
   const [midiMessages, setMidiMessages] = useState<MIDIMessage[]>([]);
   const [selectedDevice, setSelectedDevice] = useState<string>();
-  const [filter, setFilter] = useState<Filter>();
-  const [detailMessage, setDetailMessage] = useState<MIDIMessage | null>(null);
-  const [detailEvent, setDetailEvent] = useState<GroupedEvent | null>(null);
+  const [filter, setFilter] = useState<Filter>('all');
+  const [inspected, setInspected] = useState<{ kind: 'message'; id: number } | { kind: 'event'; id: string } | null>(null);
   const [detailPanelHeight, setDetailPanelHeight] = useLocalStorage('midiscout-detail-height', 280);
   const [favorites, setFavorites] = useLocalStorage<string[]>('midiscout-favorites', []);
   const [sidebarCollapsed, setSidebarCollapsed] = useLocalStorage('midiscout-sidebar-collapsed', false);
   const [viewMode, setViewMode] = useLocalStorage<ViewMode>('midiscout-view-mode', 'grouped');
+  const activeViewMode = eventFilterFor(filter) === null ? 'flat' : viewMode;
+  const handleFilterChange = (next: Filter) => {
+    setFilter(next);
+    if (eventFilterFor(next) === null) setViewMode('flat');
+  };
   const [appMode, setAppMode] = useLocalStorage<AppMode>('midiscout-app-mode', 'monitor');
   const selection = useSelection();
   const groupedEvents = useGroupedEvents();
+  const detailMessage = inspected?.kind === 'message' ? midiMessages.find((message) => message.ID === inspected.id) : undefined;
+  const detailEvent = inspected?.kind === 'event' ? groupedEvents.events.find((event) => event.id === inspected.id) : undefined;
   const retainedEventIds = useMemo(() => groupedEvents.events.map((event) => event.id), [groupedEvents.events]);
   const eventSelection = useSelection<string>(retainedEventIds);
   const profilesHook = useProfiles();
@@ -106,6 +114,7 @@ function App() {
     posthog.setPersonProperties({ devices: midiDevices });
 
     setMIDIDevices(midiDevices);
+    setTopologyStatus('ready');
   }, []);
 
   const updateMessage = useCallback((message: MIDIMessage) => {
@@ -145,7 +154,10 @@ function App() {
           if (earlyEmpty && topologyReady.current) refreshEarlySnapshot();
         }
       }).catch((error) => {
-        if (active && !receivedLiveTopology) console.error('Failed to load connected devices:', error);
+        if (active && !receivedLiveTopology) {
+          setTopologyStatus('error');
+          console.error('Failed to load connected devices:', error);
+        }
       });
     };
     const refreshEarlySnapshot = () => {
@@ -298,10 +310,10 @@ function App() {
   }, []);
 
   const activeSelectedIds = useMemo(() => {
-    if (appMode !== 'monitor' || viewMode !== 'flat') return [];
+    if (appMode !== 'monitor' || activeViewMode !== 'flat') return [];
     const visibleIds = new Set(visibleMessages.map((message) => message.ID));
     return selection.selectedIds.filter((id) => visibleIds.has(id));
-  }, [appMode, viewMode, visibleMessages, selection.selectedIds]);
+  }, [appMode, activeViewMode, visibleMessages, selection.selectedIds]);
 
   const handleDeleteSelected = useCallback(() => {
     if (activeSelectedIds.length === 0 || captureConfirmation) return;
@@ -316,20 +328,17 @@ function App() {
 
   const confirmCaptureMutation = () => {
     if (appMode !== 'monitor') return;
-    if (captureConfirmation?.kind === 'delete' && viewMode === 'flat' && confirmedIds.length) {
+    if (captureConfirmation?.kind === 'delete' && activeViewMode === 'flat' && confirmedIds.length) {
       EventsEmit('delete_messages', confirmedIds);
       const removed = new Set(confirmedIds);
       setMidiMessages((messages) => messages.filter((message) => !removed.has(message.ID)));
       selection.removeIds(confirmedIds);
-      if (detailMessage && removed.has(detailMessage.ID)) setDetailMessage(null);
     } else if (captureConfirmation?.kind === 'clear') {
       EventsEmit('clear_messages');
       setMidiMessages([]);
       groupedEvents.clearEvents();
       selection.clearSelection();
       eventSelection.clearSelection();
-      setDetailMessage(null);
-      setDetailEvent(null);
     }
     setCaptureConfirmation(null);
   };
@@ -343,13 +352,11 @@ function App() {
   }, [setFavorites]);
 
   const handleRowDoubleClick = useCallback((message: MIDIMessage) => {
-    setDetailMessage(message);
-    setDetailEvent(null);
+    setInspected({ kind: 'message', id: message.ID });
   }, []);
 
   const handleEventDoubleClick = useCallback((event: GroupedEvent) => {
-    setDetailEvent(event);
-    setDetailMessage(null);
+    setInspected({ kind: 'event', id: event.id });
   }, []);
 
   const handleExportJSON = useCallback(async () => {
@@ -377,17 +384,16 @@ function App() {
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (appMode !== 'monitor' || blocksStreamKeyboard(e)) return;
-      if (viewMode === 'flat' && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'a') {
+      if (activeViewMode === 'flat' && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'a') {
         e.preventDefault();
         selection.selectAll(visibleMessages);
       }
       if (e.key === 'Escape') {
-        if (viewMode === 'flat') selection.clearSelection();
+        if (activeViewMode === 'flat') selection.clearSelection();
         else eventSelection.clearSelection();
-        setDetailMessage(null);
-        setDetailEvent(null);
+        setInspected(null);
       }
-      if (viewMode === 'flat' && (e.key === 'Delete' || e.key === 'Backspace') && activeSelectedIds.length > 0) {
+      if (activeViewMode === 'flat' && (e.key === 'Delete' || e.key === 'Backspace') && activeSelectedIds.length > 0) {
         e.preventDefault();
         handleDeleteSelected();
       }
@@ -395,7 +401,7 @@ function App() {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [visibleMessages, selection, eventSelection, handleDeleteSelected, activeSelectedIds.length, viewMode, appMode]);
+  }, [visibleMessages, selection, eventSelection, handleDeleteSelected, activeSelectedIds.length, activeViewMode, appMode]);
 
   return (
     <div id="App" className="h-screen bg-base-100">
@@ -453,8 +459,8 @@ function App() {
             connectedDevices={midiDevices.length}
             totalDevices={midiDevices.length}
             messageCount={midiMessages.length}
-            viewMode={viewMode}
-            onViewModeChange={setViewMode}
+            viewMode={activeViewMode}
+            onViewModeChange={(next) => setViewMode(eventFilterFor(filter) === null ? 'flat' : next)}
             activeEventCount={groupedEvents.activeCount}
             appMode={appMode}
             onAppModeChange={setAppMode}
@@ -463,10 +469,23 @@ function App() {
 
           {appMode === 'monitor' ? (
             <>
-              <FiltersBar onFilterChange={setFilter} />
+              <FiltersBar filter={filter} onFilterChange={handleFilterChange} />
 
               <EventsDisplay
-                viewMode={viewMode}
+                viewMode={activeViewMode}
+                emptyCaptureMessage={!profilesHook.captureState
+                  ? 'Loading capture state.'
+                  : !profilesHook.captureState.available
+                  ? 'Capture unavailable. Check capture status above.'
+                  : !profilesHook.captureState.capturing
+                  ? 'Capture is paused. Resume capture to receive MIDI.'
+                  : midiDevices.length === 0 && !isVirtualEnabled && spyingOutputs.length === 0
+                  ? topologyStatus === 'loading'
+                    ? 'Loading input devices.'
+                    : topologyStatus === 'error'
+                    ? 'Input discovery unavailable. Waiting for a device update or Virtual Input.'
+                    : 'No input devices connected. Connect a MIDI input or enable Virtual Input.'
+                  : 'Waiting for MIDI input.'}
                 groupedEvents={groupedEvents.events}
                 selectedEventIds={eventSelection.selectedIds}
                 onEventSelectionChange={eventSelection.setSelectedIds}
@@ -479,23 +498,15 @@ function App() {
                 onMessageDoubleClick={handleRowDoubleClick}
               />
 
-              {/* Detail Panel - for individual messages */}
-              {detailMessage && (
+              {inspected && (
                 <DetailPanel
+                  key={`${inspected.kind}:${inspected.id}`}
                   message={detailMessage}
-                  height={detailPanelHeight}
-                  onHeightChange={setDetailPanelHeight}
-                  onClose={() => setDetailMessage(null)}
-                />
-              )}
-
-              {/* Detail Panel - for grouped events */}
-              {detailEvent && !detailMessage && (
-                <DetailPanel
                   event={detailEvent}
+                  unavailable={!detailMessage && !detailEvent}
                   height={detailPanelHeight}
                   onHeightChange={setDetailPanelHeight}
-                  onClose={() => setDetailEvent(null)}
+                  onClose={() => setInspected(null)}
                 />
               )}
 

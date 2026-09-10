@@ -1,11 +1,13 @@
 import React, { memo } from 'react';
-import { GroupedEvent, ViewMode, EventFilter } from '../../types/events';
+import { GroupedEvent, ViewMode } from '../../types/events';
 import { MIDIMessage, Filter } from '../../types';
 import { GroupedEventsTable } from './GroupedEventsTable';
+import { eventFilterFor } from '../../utils/eventFilter';
 import MessagesTable from '../MessagesTable';
 
 interface EventsDisplayProps {
   viewMode: ViewMode;
+  emptyCaptureMessage: string;
   // Grouped events props
   groupedEvents: GroupedEvent[];
   selectedEventIds: string[];
@@ -23,6 +25,7 @@ interface EventsDisplayProps {
 export const EventsDisplay: React.FC<EventsDisplayProps> = memo(
   ({
     viewMode,
+    emptyCaptureMessage,
     groupedEvents,
     selectedEventIds,
     onEventSelectionChange,
@@ -34,30 +37,19 @@ export const EventsDisplay: React.FC<EventsDisplayProps> = memo(
     onMessageSelectionChange,
     onMessageDoubleClick,
   }) => {
-    // Convert Filter to EventFilter for grouped events
-    const eventFilter: EventFilter | undefined = (() => {
-      if (!filter || filter === 'all') return 'all';
-      // Map message types to event types
-      switch (filter) {
-        case 'NoteOn':
-        case 'NoteOff':
-        case 'Aftertouch':
-          return 'Note';
-        case 'ControlChange':
-          return 'ControlChange';
-        case 'PitchBend':
-          return 'PitchBend';
-        case 'ChannelPressure':
-          return 'ChannelPressure';
-        default:
-          return 'all'; // Other types don't have grouped events
-      }
-    })();
+    const eventFilter = eventFilterFor(filter);
 
-    if (viewMode === 'grouped') {
+    if (viewMode === 'grouped' && eventFilter !== null) {
       return (
         <GroupedEventsTable
           events={groupedEvents}
+          emptyMessage={groupedEvents.length > 0 || (messages.length > 0 && (selectedDevice || filter !== 'all'))
+            ? 'No events match the current filters.'
+            : messages.length > 0
+            ? messages.every((message) => eventFilterFor(message.Type) === null)
+              ? 'Retained messages have no grouped representation. Choose Messages to inspect them.'
+              : 'No grouped events retained. Choose Messages to inspect retained messages.'
+            : emptyCaptureMessage}
           selectedDevice={selectedDevice}
           filter={eventFilter}
           selectedIds={selectedEventIds}
@@ -70,6 +62,7 @@ export const EventsDisplay: React.FC<EventsDisplayProps> = memo(
     return (
       <MessagesTable
         messages={messages}
+        emptyMessage={messages.length > 0 ? 'No messages match the current filters.' : emptyCaptureMessage}
         selectedDevice={selectedDevice}
         filter={filter}
         selectedIds={selectedMessageIds}

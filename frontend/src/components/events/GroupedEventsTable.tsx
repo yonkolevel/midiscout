@@ -5,6 +5,7 @@ import { GroupedEventRow } from './GroupedEventRow';
 
 interface GroupedEventsTableProps {
   events: GroupedEvent[];
+  emptyMessage?: string;
   selectedDevice?: string;
   filter?: EventFilter;
   selectedIds: string[];
@@ -16,7 +17,7 @@ type SortKey = 'startTime' | 'eventType' | 'channel' | 'duration';
 type SortDirection = 'asc' | 'desc';
 
 export const GroupedEventsTable: React.FC<GroupedEventsTableProps> = memo(
-  ({ events, selectedDevice, filter, selectedIds, onSelectionChange, onRowDoubleClick }) => {
+  ({ events, emptyMessage = 'No events captured yet', selectedDevice, filter, selectedIds, onSelectionChange, onRowDoubleClick }) => {
     const [sortKey, setSortKey] = React.useState<SortKey>('startTime');
     const [sortDirection, setSortDirection] = React.useState<SortDirection>('desc');
     const tableRef = useRef<HTMLDivElement>(null);
@@ -133,8 +134,7 @@ export const GroupedEventsTable: React.FC<GroupedEventsTableProps> = memo(
             >
               <path d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2z" />
             </svg>
-            <p>No events captured yet</p>
-            <p className="text-xs mt-1">Play some MIDI to see grouped events</p>
+            <p role="status">{emptyMessage}</p>
           </div>
         </div>
       );
