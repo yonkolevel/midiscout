@@ -1,6 +1,6 @@
 import { StrictMode } from 'react';
 import userEvent from '@testing-library/user-event';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { EventsOn } from '../wailsjs/runtime';
 import App from './App';
@@ -360,7 +360,7 @@ it('hydrates profiles and routing after acknowledged initialization rather than 
   bridge.app.ReadOutputPorts.mockResolvedValue(['Ready output']);
   bridge.app.GetSpyingOutputs.mockResolvedValue(['Ready output']);
   render(<App />);
-  await screen.findByText('Capture unknown');
+  await screen.findByText('MIDI routing unavailable');
   expect(bridge.app.ReadProfileLibrary).not.toHaveBeenCalled();
   expect(bridge.app.ReadOutputPorts).not.toHaveBeenCalled();
   // Profile service is ready independently of MIDI enumeration.
@@ -520,14 +520,14 @@ it('confirms selected retained Messages, cancels without mutation and restores i
   expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus();
   fireEvent.keyDown(screen.getByRole('button', { name: 'Cancel' }), { key: 'Backspace' });
   fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-  expect(trigger).toHaveFocus();
+  expect(screen.getByLabelText('More actions')).toHaveFocus();
   expect(bridge.runtime.EventsEmit).not.toHaveBeenCalledWith('delete_messages', expect.anything());
   fireEvent.click(trigger);
   fireEvent.click(screen.getByRole('button', { name: 'Delete messages' }));
   expect(bridge.runtime.EventsEmit).toHaveBeenCalledWith('delete_messages', [42]);
   expect(screen.queryByText('Note 60, Vel 100')).not.toBeInTheDocument();
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-  expect(screen.getByRole('main')).toHaveFocus();
+  expect(screen.getByLabelText('More actions')).toHaveFocus();
 });
 
 it('confirms clearing all capture history separately from saved profiles and disables it in Emulate', async () => {
@@ -540,13 +540,13 @@ it('confirms clearing all capture history separately from saved profiles and dis
   expect(screen.getByRole('dialog', { name: 'Clear capture history?' })).toHaveTextContent('1 retained message');
   expect(screen.getByRole('dialog')).toHaveTextContent('Saved profiles are not affected');
   fireEvent(screen.getByRole('dialog'), new Event('cancel', { cancelable: true }));
-  expect(trigger).toHaveFocus();
+  expect(screen.getByLabelText('More actions')).toHaveFocus();
   expect(bridge.runtime.EventsEmit).not.toHaveBeenCalledWith('clear_messages');
   fireEvent.click(trigger);
   fireEvent.click(screen.getByRole('button', { name: 'Clear capture history' }));
   expect(bridge.runtime.EventsEmit).toHaveBeenCalledWith('clear_messages');
   fireEvent.click(screen.getByTitle('Emulate - Send MIDI using device profiles'));
-  expect(screen.getByTitle('Clear all messages')).toBeDisabled();
+  expect(screen.queryByTitle('Clear all messages')).not.toBeInTheDocument();
 });
 
 it('prunes only unavailable IDs and never deletes a message arriving after confirmation opened', async () => {
@@ -1144,4 +1144,224 @@ it('preserves a restarted spy during pending disable and scopes enable acknowled
   await act(async () => resolve());
   expect(synth).not.toBeChecked();
   expect(other).toBeChecked();
+});
+
+it.each(['flat', 'grouped'])('shares explicit Follow live transitions in %s without losing inspection or capture', async (view) => {
+  localStorage.setItem('midiscout-view-mode', JSON.stringify(view));
+  render(<App />);
+  const emit = async (id: number, note: number) => {
+    act(() => {
+      bridge.emit('midi_message', { ID: id, Type: 'NoteOn', Channel: 1, Note: note, Velocity: 100, DeviceID: 'Keyboard', Timestamp: id });
+      bridge.emit('midi_event_start', { id: `event-${id}`, eventType: 'Note', state: 'active', deviceId: 'Keyboard', channel: 1, startTime: id, duration: 0, note, startValue: 100, peakValue: 100, minValue: 100, dataPoints: [], messageIds: [id] });
+    });
+    await screen.findByRole('row', { name: view === 'flat' ? new RegExp(`Note ${note},`) : note === 60 ? /C4/ : /D4/ });
+  };
+  await emit(1, 60);
+  expect(screen.getByRole('button', { name: 'Follow live' })).toHaveAttribute('aria-pressed', 'true');
+  fireEvent.click(screen.getByRole('button', { name: 'Type' }));
+  expect(screen.getByRole('button', { name: 'Follow live' })).toHaveAttribute('aria-pressed', 'false');
+  fireEvent.click(screen.getByRole('button', { name: 'Follow live' }));
+  if (view === 'flat') {
+    fireEvent.click(screen.getByRole('button', { name: 'ID' }));
+    expect(screen.getByRole('button', { name: 'Follow live' })).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(screen.getByRole('button', { name: 'Follow live' }));
+  }
+  const older = screen.getByRole('row', { name: view === 'flat' ? /Note 60,/ : /C4/ });
+  fireEvent.click(older);
+  fireEvent.doubleClick(older);
+  expect(screen.getByRole('button', { name: 'Follow live' })).toHaveAttribute('aria-pressed', 'false');
+  await emit(2, 62);
+  expect(older).toHaveAttribute('aria-selected', 'true');
+  fireEvent.click(screen.getByRole('button', { name: 'Type' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Follow live' }));
+  expect(screen.getAllByRole('row')[1]).toHaveTextContent(view === 'flat' ? 'Note 62,' : 'D4');
+  expect(screen.getByRole('region', { name: 'Inspector' })).toHaveTextContent('C4');
+  expect(older).toHaveAttribute('aria-selected', 'true');
+  const grid = screen.getByRole('grid');
+  const scroller = grid.parentElement!;
+  fireEvent.scroll(scroller, { target: { scrollTop: 80 } });
+  expect(screen.getByRole('button', { name: 'Follow live' })).toHaveAttribute('aria-pressed', 'false');
+  fireEvent.click(screen.getByRole('button', { name: /Emulate/ }));
+  fireEvent.click(screen.getByRole('button', { name: /Monitor/ }));
+  expect(screen.getByRole('button', { name: 'Follow live' })).toHaveAttribute('aria-pressed', 'false');
+  fireEvent.click(screen.getByTitle(view === 'flat' ? 'Grouped view - Shows related MIDI events together' : 'Flat view - Shows individual MIDI messages'));
+  expect(screen.getByRole('button', { name: 'Follow live' })).toHaveAttribute('aria-pressed', 'false');
+  fireEvent.click(screen.getByRole('button', { name: 'Follow live' }));
+  expect(screen.getByRole('grid').parentElement!.scrollTop).toBe(0);
+  fireEvent.click(screen.getByRole('button', { name: /Emulate/ }));
+  fireEvent.click(screen.getByRole('button', { name: /Monitor/ }));
+  expect(screen.getByRole('button', { name: 'Follow live' })).toHaveAttribute('aria-pressed', 'true');
+  expect(bridge.app.SetCapture).not.toHaveBeenCalled();
+});
+
+it('opens real workspace Preferences from persistent keyboard/native entry points and restores focus', async () => {
+  localStorage.setItem('midiscout-sidebar-collapsed', 'true');
+  render(<App />);
+  const preferences = screen.getByRole('button', { name: 'Preferences' });
+  preferences.focus();
+  fireEvent.click(preferences);
+  expect(screen.getByRole('dialog', { name: 'Preferences' })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Collapse sidebar' }));
+  expect(localStorage.getItem('midiscout-sidebar-collapsed')).toBe('false');
+  fireEvent.click(screen.getByRole('button', { name: 'Close Preferences' }));
+  expect(preferences).toHaveFocus();
+  fireEvent.click(screen.getByTitle('Collapse sidebar'));
+  fireEvent.click(screen.getByRole('button', { name: /Emulate/ }));
+  fireEvent.keyDown(window, { key: ',', metaKey: true });
+  expect(screen.getByRole('dialog', { name: 'Preferences' })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Close Preferences' }));
+  act(() => bridge.emit('desktop_command', 'preferences'));
+  expect(screen.getByRole('dialog', { name: 'Preferences' })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Close Preferences' }));
+  act(() => bridge.emit('desktop_command', 'about'));
+  expect(screen.getByRole('dialog', { name: 'About MIDIScout' })).toHaveTextContent('MIDI');
+});
+
+it('makes Emulate output explicit, retryable and contextual even without a profile or expanded sidebar', async () => {
+  localStorage.setItem('midiscout-sidebar-collapsed', 'true');
+  bridge.app.EnableVirtualOutput.mockRejectedValueOnce(new Error('output busy'));
+  render(<App />);
+  fireEvent.click(screen.getByRole('button', { name: /Emulate/ }));
+  expect(screen.queryByRole('button', { name: /Pause capture/ })).not.toBeInTheDocument();
+  expect(screen.queryByTitle('Flat view - Shows individual MIDI messages')).not.toBeInTheDocument();
+  expect(bridge.app.EnableVirtualOutput).not.toHaveBeenCalled();
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Enable MIDI Output' })).toBeEnabled());
+  fireEvent.click(screen.getByRole('button', { name: 'Enable MIDI Output' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('output busy');
+  fireEvent.click(screen.getByRole('button', { name: 'Retry routing action' }));
+  await waitFor(() => expect(screen.getByText('MIDI Output enabled')).toBeInTheDocument());
+  expect(bridge.app.EnableVirtualOutput).toHaveBeenCalledTimes(2);
+});
+
+it('puts keyboard-operable device/profile choices ahead of advanced routing', async () => {
+  bridge.app.GetDevices.mockResolvedValue([{ Name: 'Keyboard', DeviceID: 0, Manufacturer: '' }]);
+  bridge.app.ReadProfileLibrary.mockResolvedValue({ profiles: [{ id: 'p', name: 'Saved keys', controls: [] }], warnings: [] });
+  render(<App />);
+  const device = await screen.findByRole('button', { name: 'Keyboard' });
+  expect(device.compareDocumentPosition(screen.getByRole('button', { name: 'Virtual Input / Output' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  const user = userEvent.setup();
+  device.focus();
+  await user.keyboard('{Enter}');
+  expect(device).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByRole('button', { name: /All Devices/ })).toHaveAttribute('aria-expanded', 'true');
+  fireEvent.click(screen.getByRole('button', { name: /Emulate/ }));
+  const profile = screen.getByRole('button', { name: 'Saved keys' });
+  profile.focus();
+  await user.keyboard(' ');
+  expect(profile).toHaveAttribute('aria-pressed', 'true');
+  expect(profile.compareDocumentPosition(screen.getByRole('button', { name: 'Output' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Keyboard' })).not.toBeInTheDocument();
+});
+
+it('applies native capture/view/export commands only in their active non-editable, non-modal context', async () => {
+  render(<App />);
+  receiveNote();
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Pause capture' })).toBeEnabled());
+  act(() => bridge.emit('desktop_command', 'capture'));
+  await waitFor(() => expect(bridge.app.SetCapture).toHaveBeenCalledWith(false));
+  act(() => bridge.emit('desktop_command', 'events'));
+  expect(screen.getByTitle('Grouped view - Shows related MIDI events together')).toHaveAttribute('aria-pressed', 'true');
+  act(() => bridge.emit('desktop_command', 'messages'));
+  act(() => bridge.emit('desktop_command', 'export'));
+  const scope = screen.getByLabelText('Export scope');
+  expect(scope).toHaveFocus();
+  act(() => { bridge.emit('desktop_command', 'capture'); bridge.emit('desktop_command', 'events'); });
+  expect(bridge.app.SetCapture).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole('grid', { name: 'Messages' })).toBeInTheDocument();
+  fireEvent.keyDown(scope, { key: 'Escape' });
+  act(() => bridge.emit('desktop_command', 'preferences'));
+  act(() => { bridge.emit('desktop_command', 'capture'); bridge.emit('desktop_command', 'events'); bridge.emit('desktop_command', 'export'); });
+  expect(bridge.app.SetCapture).toHaveBeenCalledTimes(1);
+  expect(screen.queryByLabelText('Export scope')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Close Preferences' }));
+  fireEvent.click(screen.getByRole('button', { name: /Emulate/ }));
+  act(() => { bridge.emit('desktop_command', 'capture'); bridge.emit('desktop_command', 'messages'); bridge.emit('desktop_command', 'export'); });
+  expect(bridge.app.SetCapture).toHaveBeenCalledTimes(1);
+  expect(screen.queryByLabelText('Export scope')).not.toBeInTheDocument();
+});
+
+it('bounds keyboard inspector resizing to available stream workspace without replacing the saved preference on mount', async () => {
+  localStorage.setItem('midiscout-detail-height', '500');
+  render(<App />);
+  receiveNote();
+  fireEvent.doubleClick(screen.getByRole('row', { name: /Note 60,/ }));
+  const panel = screen.getByRole('region', { name: 'Inspector' });
+  Object.defineProperty(panel.parentElement, 'clientHeight', { configurable: true, value: 300 });
+  expect(localStorage.getItem('midiscout-detail-height')).toBe('500');
+  const resize = screen.getByRole('separator', { name: 'Resize inspector' });
+  fireEvent.keyDown(resize, { key: 'ArrowUp' });
+  expect(Number(localStorage.getItem('midiscout-detail-height'))).toBeLessThanOrEqual(180);
+  expect(screen.getByRole('grid', { name: 'Messages' })).toBeInTheDocument();
+});
+
+it('pins pending held-note acknowledgements to their token across output replacement and profile unmount', async () => {
+  bridge.app.IsVirtualOutputEnabled.mockResolvedValue(true);
+  bridge.app.ReadProfileLibrary.mockResolvedValue({ profiles: [{ id: 'p', name: 'Keys', controls: [{ id: 'pad', name: 'Pad', controlType: 'Note', channel: 2, number: 60, defaultValue: 100 }] }], warnings: [] });
+  let acknowledge!: (token: string) => void;
+  bridge.app.BeginHeldNote.mockImplementationOnce(() => new Promise((resolve) => { acknowledge = resolve; }));
+  render(<App />);
+  fireEvent.click(screen.getByRole('button', { name: /Emulate/ }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Keys' }));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Pad' })).toBeEnabled());
+  fireEvent.pointerDown(screen.getByRole('button', { name: 'Pad' }));
+  expect(bridge.app.BeginHeldNote).toHaveBeenCalledWith('fixture-output-route', 2, 60, 100);
+  act(() => bridge.emit('virtual_output_enabled', false));
+  bridge.app.GetMIDIOutputRoute.mockResolvedValue('replacement-route');
+  act(() => bridge.emit('virtual_output_enabled', true));
+  fireEvent.click(screen.getByRole('button', { name: /Monitor/ }));
+  await act(async () => acknowledge('old-gesture-token'));
+  expect(bridge.app.EndHeldNote).toHaveBeenCalledExactlyOnceWith('old-gesture-token');
+  expect(bridge.app.BeginHeldNote).toHaveBeenCalledTimes(1);
+});
+
+it('turns Follow live off for keyboard expansion without selecting a different event', async () => {
+  localStorage.setItem('midiscout-view-mode', '"grouped"');
+  render(<App />);
+  act(() => bridge.emit('midi_event_start', { id: 'expanded', eventType: 'Note', state: 'active', deviceId: 'Keyboard', channel: 1, startTime: 1, duration: 0, note: 60, startValue: 100, peakValue: 100, minValue: 100, dataPoints: [], messageIds: [1] }));
+  const expand = await screen.findByRole('button', { name: 'Expand event details' });
+  expand.focus();
+  await userEvent.setup().keyboard('{Enter}');
+  expect(expand).toHaveAttribute('aria-expanded', 'true');
+  expect(screen.getByRole('button', { name: 'Follow live' })).toHaveAttribute('aria-pressed', 'false');
+});
+
+it('ends an inspector drag on cancellation and unmount without leaving global cursor state', async () => {
+  const { unmount } = render(<App />);
+  receiveNote();
+  fireEvent.doubleClick(screen.getByRole('row', { name: /Note 60,/ }));
+  const handle = screen.getByRole('separator', { name: 'Resize inspector' });
+  fireEvent.pointerDown(handle, { pointerId: 1, clientY: 300 });
+  expect(document.body.style.cursor).toBe('ns-resize');
+  fireEvent.pointerCancel(handle, { pointerId: 1 });
+  expect(document.body.style.cursor).toBe('');
+  fireEvent.pointerDown(handle, { pointerId: 2, clientY: 300 });
+  unmount();
+  expect(document.body.style.cursor).toBe('');
+  expect(document.body.style.userSelect).toBe('');
+});
+
+
+it('shares one keyboard-scrollable diagnostic budget for library warnings and export failures without losing inspection', async () => {
+  const warnings = Array.from({ length: 24 }, (_, index) => `Profile ${index}: unreadable retained file`);
+  bridge.app.ReadProfileLibrary.mockResolvedValue({ profiles: [], warnings });
+  bridge.app.ExportMessagesScoped.mockRejectedValueOnce(new Error('Export save failed: ' + 'Location cannot be written. '.repeat(12)));
+  localStorage.setItem('midiscout-detail-height', '280');
+  render(<App />);
+  receiveNote();
+  await screen.findByText(warnings[23]);
+  fireEvent.doubleClick(screen.getByRole('row', { name: /Note 60,/ }));
+  fireEvent.click(screen.getByTitle('Export messages'));
+  fireEvent.click(screen.getByRole('button', { name: 'Export as JSON' }));
+  await screen.findByText(/Export save failed:/);
+  const diagnostics = screen.getByRole('region', { name: 'Workspace status' });
+  expect(diagnostics).toHaveAttribute('tabindex', '0');
+  for (const warning of warnings) expect(within(diagnostics).getByText(warning)).toBeInTheDocument();
+  expect(within(diagnostics).getByRole('button', { name: 'Retry profile library' })).toBeEnabled();
+  const retry = within(diagnostics).getByRole('button', { name: 'Retry export' });
+  retry.focus();
+  await userEvent.setup().keyboard('{Enter}');
+  await waitFor(() => expect(bridge.app.ExportMessagesScoped).toHaveBeenCalledTimes(2));
+  expect(screen.getByRole('region', { name: 'Inspector' })).toHaveTextContent('C4');
+  expect(screen.getByTitle('Close panel')).toBeEnabled();
+  expect(localStorage.getItem('midiscout-detail-height')).toBe('280');
 });

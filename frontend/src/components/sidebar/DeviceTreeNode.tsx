@@ -41,8 +41,8 @@ const DeviceTreeNode: React.FC<DeviceTreeNodeProps> = ({
   return (
     <div
       className={`tree-node group ${isSelected ? 'tree-node-selected' : ''}`}
-      onClick={onClick}
     >
+      <button className="flex min-w-0 flex-1 items-center gap-2 text-left" onClick={onClick} aria-pressed={isSelected} aria-label={name}>
       <span
         className={`status-dot ${isConnected ? 'bg-success' : 'bg-error'}`}
       />
@@ -50,8 +50,9 @@ const DeviceTreeNode: React.FC<DeviceTreeNodeProps> = ({
         <MidiIcon />
       </span>
       <span className="flex-1 truncate text-sm">{name}</span>
+      </button>
       <button
-        className="opacity-0 group-hover:opacity-100 transition-opacity p-1 hover:bg-subtle rounded"
+        className="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus:opacity-100 transition-opacity p-1 hover:bg-subtle rounded"
         onClick={(e) => {
           e.stopPropagation();
           onToggleFavorite();

@@ -3,6 +3,10 @@ import './App.css';
 import FiltersBar from './components/FiltersBar';
 import SideNav from './components/SideNav';
 import Toolbar from './components/Toolbar';
+import DesktopCommands, { DesktopActions } from './components/DesktopCommands';
+import NoteReleaseStatus from './components/NoteReleaseStatus';
+import { useNoteReleases } from './hooks/useNoteReleases';
+import WorkspaceDialog from './components/WorkspaceDialog';
 import ConfirmCaptureDialog from './components/ConfirmCaptureDialog';
 import DetailPanel from './components/DetailPanel';
 import { EventsDisplay } from './components/events';
@@ -15,8 +19,8 @@ import {
   EnableVirtualOutput,
   DisableVirtualOutput,
   IsVirtualOutputEnabled,
-  SendNoteOn,
-  SendNoteOff,
+  BeginHeldNote,
+  GetMIDIOutputRoute,
   ReadOutputPorts,
   GetDevices,
   GetRecordingSources,
@@ -40,6 +44,9 @@ import { useGroupedEvents } from './hooks/useGroupedEvents';
 import { useProfiles } from './hooks/useProfiles';
 
 function App() {
+  const { releases, releaseNote } = useNoteReleases();
+  const [workspacePage, setWorkspacePage] = useState<'preferences' | 'about' | null>(null);
+  const [exportRequest, setExportRequest] = useState(0);
   const topologyReady = useRef(false);
   const hydrateTopologyWhenReady = useRef<() => void>(() => {});
   const topologyRevision = useRef(0);
@@ -61,6 +68,7 @@ function App() {
     if (eventFilterFor(next) === null) setViewMode('flat');
   };
   const [appMode, setAppMode] = useLocalStorage<AppMode>('midiscout-app-mode', 'monitor');
+  const [followLive, setFollowLive] = useState(true);
   const selection = useSelection();
   const groupedEvents = useGroupedEvents();
   const detailMessage = inspected?.kind === 'message' ? midiMessages.find((message) => message.ID === inspected.id) : undefined;
@@ -90,6 +98,8 @@ function App() {
   // Virtual destination, virtual output, and output spy state
   const [isVirtualEnabled, setIsVirtualEnabled] = useState(false);
   const [isVirtualOutputEnabled, setIsVirtualOutputEnabled] = useState(false);
+  const [outputRoute, setOutputRoute] = useState('');
+  const outputRouteRevision = useRef(0);
   const [outputPorts, setOutputPorts] = useState<string[]>([]);
   const [spyingOutputs, setSpyingOutputs] = useState<string[]>([]);
 
@@ -220,16 +230,24 @@ function App() {
   const routingAcknowledgements = useRef({ virtual: 0, output: 0, spies: 0 });
   const refreshRouting = useCallback(async () => {
     const revision = ++routingRevision.current;
+    const routeRevision = ++outputRouteRevision.current;
     const before = { ...routingAcknowledgements.current };
     setRoutingStatus('loading');
     setRoutingError('');
     try {
-      const [virtual, output, ports, spies] = await Promise.all([
+      const [virtual, output, ports, spies, route] = await Promise.all([
         IsVirtualDestinationEnabled(), IsVirtualOutputEnabled(), ReadOutputPorts(), GetSpyingOutputs(),
+        GetMIDIOutputRoute().then((route) => ({ ok: true as const, route }), (error) => ({ ok: false as const, error })),
       ]);
       if (revision !== routingRevision.current) return;
       if (before.virtual === routingAcknowledgements.current.virtual) setIsVirtualEnabled(virtual);
-      if (before.output === routingAcknowledgements.current.output) setIsVirtualOutputEnabled(output);
+      if (before.output === routingAcknowledgements.current.output) {
+        setIsVirtualOutputEnabled(output);
+        if (routeRevision === outputRouteRevision.current) {
+          if (!route.ok) throw route.error;
+          setOutputRoute(output ? route.route : '');
+        }
+      }
       if (before.spies === routingAcknowledgements.current.spies) setSpyingOutputs(spies || []);
       setOutputPorts(ports || []);
       setRoutingStatus('ready');
@@ -252,6 +270,14 @@ function App() {
       }),
       EventsOn('virtual_output_enabled', (enabled: boolean) => {
         routingAcknowledgements.current.output++; setIsVirtualOutputEnabled(enabled);
+        const revision = ++outputRouteRevision.current;
+        setOutputRoute('');
+        if (enabled) GetMIDIOutputRoute().then((route) => {
+          if (revision === outputRouteRevision.current) setOutputRoute(route);
+        }).catch((error) => {
+          if (revision !== outputRouteRevision.current) return;
+          setRoutingStatus('error'); setRoutingError(`Failed to read MIDI output identity: ${String(error)}`);
+        });
       }),
       EventsOn('spy_started', (name: string) => {
         spyAcknowledgements.current.set(name, (spyAcknowledgements.current.get(name) ?? 0) + 1);
@@ -264,7 +290,7 @@ function App() {
         setSpyingOutputs((previous) => previous.filter((port) => port !== name));
       }),
     ];
-    return () => cancel.forEach((unsubscribe) => unsubscribe());
+    return () => { ++outputRouteRevision.current; ++routingAcknowledgements.current.output; cancel.forEach((unsubscribe) => unsubscribe()); };
   }, []);
 
   const runRoutingAction = async (label: string, run: () => Promise<boolean>) => {
@@ -295,27 +321,41 @@ function App() {
   });
   const handleToggleVirtualOutput = (enabled: boolean) => runRoutingAction('virtual output', async () => {
     const acknowledgement = ++routingAcknowledgements.current.output;
-    if (enabled) await EnableVirtualOutput(); else await DisableVirtualOutput();
-    if (acknowledgement !== routingAcknowledgements.current.output) return false;
-    routingAcknowledgements.current.output++;
-    setIsVirtualOutputEnabled(enabled);
-    return true;
+    const revision = ++outputRouteRevision.current;
+    const current = () => acknowledgement === routingAcknowledgements.current.output && revision === outputRouteRevision.current;
+    try {
+      if (enabled) await EnableVirtualOutput(); else await DisableVirtualOutput();
+      if (!current()) return false;
+      setIsVirtualOutputEnabled(enabled);
+      const route = enabled ? await GetMIDIOutputRoute() : '';
+      if (!current()) return false;
+      routingAcknowledgements.current.output++;
+      setOutputRoute(route);
+      return true;
+    } catch (error) {
+      if (!current()) return false;
+      throw error;
+    }
   });
 
-  const handleSendTestNote = useCallback(async () => {
-    try {
-      await SendNoteOn(1, 60, 100);
-      setTimeout(async () => {
-        try {
-          await SendNoteOff(1, 60);
-        } catch (error) {
-          setRoutingActionError(`Failed to send NoteOff: ${String(error)}`);
-        }
-      }, 300);
-    } catch (error) {
-      setRoutingActionError(`Failed to send test note: ${String(error)}`);
-    }
-  }, []);
+  const testNoteReleases = useRef(new Set<() => void>());
+  useEffect(() => () => { testNoteReleases.current.forEach((release) => release()); }, []);
+  const handleSendTestNote = useCallback(() => {
+    const sent = BeginHeldNote(outputRoute, 1, 60, 100);
+    let released = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const release = () => {
+      if (released) return;
+      released = true;
+      clearTimeout(timer);
+      testNoteReleases.current.delete(release);
+      void sent.then((token) => releaseNote(token, 1, 60), () => {});
+    };
+    testNoteReleases.current.add(release);
+    void sent.then(() => { if (!released) timer = setTimeout(release, 300); }, (error) => {
+      release(); setRoutingActionError(`Failed to send test note: ${String(error)}`);
+    });
+  }, [outputRoute, releaseNote]);
 
   const handleToggleSpyOutput = (outputName: string, enabled: boolean) => runRoutingAction(`spy: ${outputName}`, async () => {
     const acknowledgement = spyAcknowledgements.current.get(outputName) ?? 0;
@@ -370,10 +410,12 @@ function App() {
   }, [setFavorites]);
 
   const handleRowDoubleClick = useCallback((message: MIDIMessage) => {
+    setFollowLive(false);
     setInspected({ kind: 'message', id: message.ID });
   }, []);
 
   const handleEventDoubleClick = useCallback((event: GroupedEvent) => {
+    setFollowLive(false);
     setInspected({ kind: 'event', id: event.id });
   }, []);
 
@@ -418,6 +460,7 @@ function App() {
       if (appMode !== 'monitor' || blocksStreamKeyboard(e)) return;
       if (activeViewMode === 'flat' && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'a') {
         e.preventDefault();
+        setFollowLive(false);
         selection.selectAll(visibleMessages);
       }
       if (e.key === 'Escape') {
@@ -435,9 +478,22 @@ function App() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [visibleMessages, selection, eventSelection, handleDeleteSelected, activeSelectedIds.length, activeViewMode, appMode]);
 
+  const desktopActions: DesktopActions = {
+    preferences: () => setWorkspacePage('preferences'),
+    about: () => setWorkspacePage('about'),
+    ...(appMode === 'monitor' ? {
+      capture: profilesHook.captureState?.available && !profilesHook.capturePending && !profilesHook.isRecording
+        ? () => { void profilesHook.setCapturing(!profilesHook.captureState!.capturing); } : undefined,
+      events: eventFilterFor(filter) !== null ? () => setViewMode('grouped') : undefined,
+      messages: () => setViewMode('flat'),
+      follow: () => setFollowLive((follow) => !follow),
+      export: midiMessages.length > 0 && !exportPending ? () => setExportRequest((request) => request + 1) : undefined,
+    } : {}),
+  };
+
   return (
     <div id="App" className="h-screen bg-base-100">
-      <div className="grid grid-cols-[auto_1fr] h-screen">
+      <div className="grid grid-cols-[auto_minmax(0,1fr)] h-screen">
         {/* Sidebar */}
         <aside className={`transition-all duration-200 ${sidebarCollapsed ? 'w-12' : 'w-60'}`}>
           <SideNav
@@ -476,7 +532,15 @@ function App() {
         </aside>
 
         {/* Main Content */}
-        <main tabIndex={-1} className="flex flex-col h-screen overflow-hidden">
+        <main tabIndex={-1} className="flex flex-col min-w-0 h-screen overflow-hidden">
+          <div role="region" aria-label="Workspace status" tabIndex={0} className="shrink-0 max-h-[16vh] overflow-y-auto break-words">
+          {exportStatus && <div role="status" className="px-4 py-2 text-sm">{exportStatus}</div>}
+          {exportError && <div role="alert" className="px-4 py-2 text-sm text-error">{exportError}
+            {exportRetry && <button className="btn btn-xs ml-2" onClick={() => exportSnapshot(exportRetry.format, exportRetry.ids)}>Retry export</button>}
+          </div>}
+
+
+          <NoteReleaseStatus releases={releases} releaseNote={releaseNote} />
           {profilesHook.captureError && <div role="alert" className="text-error text-sm px-4 py-2">
             {profilesHook.captureError}
             <button className="btn btn-xs ml-2" onClick={profilesHook.retryCapture} disabled={profilesHook.capturePending}>Retry capture state</button>
@@ -504,11 +568,17 @@ function App() {
           {topologyError && <div role="alert" className="px-4 py-2 text-sm text-error">{topologyError}
             <button className="btn btn-xs ml-2" onClick={() => retryTopology.current()}>Retry input devices</button>
           </div>}
+          </div>
           <Toolbar
+            onPreferences={desktopActions.preferences}
+            onAbout={desktopActions.about}
+            exportRequest={exportRequest}
+            followLive={followLive}
+            onFollowLiveChange={desktopActions.follow}
             isPlaying={profilesHook.captureState?.available ? profilesHook.captureState.capturing : null}
             capturePending={profilesHook.capturePending}
             isRecording={profilesHook.isRecording}
-            onTogglePlay={profilesHook.setCapturing}
+            onTogglePlay={desktopActions.capture}
             onClearMessages={() => {
               if (appMode === 'monitor') setCaptureConfirmation({ kind: 'clear' });
             }}
@@ -523,23 +593,22 @@ function App() {
             totalDevices={midiDevices.length}
             messageCount={midiMessages.length}
             viewMode={activeViewMode}
-            onViewModeChange={(next) => setViewMode(eventFilterFor(filter) === null ? 'flat' : next)}
+            onViewModeChange={(next) => desktopActions[next === 'grouped' ? 'events' : 'messages']?.()}
+            groupedViewAvailable={!!desktopActions.events}
             activeEventCount={groupedEvents.activeCount}
             appMode={appMode}
             onAppModeChange={setAppMode}
             onRecordProfile={() => setShowRecordModal(true)}
           />
 
-          {exportStatus && <div role="status" className="px-4 py-2 text-sm">{exportStatus}</div>}
-          {exportError && <div role="alert" className="px-4 py-2 text-sm text-error">{exportError}
-            {exportRetry && <button className="btn btn-xs ml-2" onClick={() => exportSnapshot(exportRetry.format, exportRetry.ids)}>Retry export</button>}
-          </div>}
-
           {appMode === 'monitor' ? (
             <>
               <FiltersBar filter={filter} onFilterChange={handleFilterChange} />
 
+              <div className="stream-workspace flex flex-col flex-1 min-h-0 overflow-hidden">
               <EventsDisplay
+                followLive={followLive}
+                onFollowLiveChange={setFollowLive}
                 viewMode={activeViewMode}
                 emptyCaptureMessage={!profilesHook.captureState
                   ? 'Loading capture state.'
@@ -556,13 +625,13 @@ function App() {
                   : 'Waiting for MIDI input.'}
                 groupedEvents={groupedEvents.events}
                 selectedEventIds={eventSelection.selectedIds}
-                onEventSelectionChange={eventSelection.setSelectedIds}
+                onEventSelectionChange={(ids) => { setFollowLive(false); eventSelection.setSelectedIds(ids); }}
                 onEventDoubleClick={handleEventDoubleClick}
                 messages={midiMessages}
                 selectedDevice={selectedDevice}
                 filter={filter}
                 selectedMessageIds={selection.selectedIds}
-                onMessageSelectionChange={selection.setSelectedIds}
+                onMessageSelectionChange={(ids) => { setFollowLive(false); selection.setSelectedIds(ids); }}
                 onMessageDoubleClick={handleRowDoubleClick}
               />
 
@@ -578,6 +647,8 @@ function App() {
                 />
               )}
 
+              </div>
+
               {/* Footer */}
               <div className="px-4 py-2 border-t border-subtle bg-base-200 flex-shrink-0">
                 <div className="text-xs text-base-content/60">
@@ -587,6 +658,10 @@ function App() {
             </>
           ) : (
             <EmulationView
+              onEnableOutput={() => handleToggleVirtualOutput(true)}
+              outputPending={!profilesHook.captureState?.available || routingPending || routingStatus === 'loading'}
+              releaseNote={releaseNote}
+              outputRoute={outputRoute}
               profile={profilesHook.selectedProfile}
               isVirtualOutputEnabled={isVirtualOutputEnabled}
             />
@@ -594,7 +669,9 @@ function App() {
         </main>
       </div>
 
+      <DesktopCommands actions={desktopActions} />
       <FeedbackModal />
+      {workspacePage && <WorkspaceDialog page={workspacePage} sidebarCollapsed={sidebarCollapsed} onSidebarCollapsedChange={setSidebarCollapsed} onClose={() => setWorkspacePage(null)} />}
 
       {profileDeletion && <ConfirmCaptureDialog
         title="Delete saved profile?"

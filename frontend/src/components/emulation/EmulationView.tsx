@@ -1,9 +1,14 @@
 import { useState, useCallback } from 'react';
+import { ReleaseNote } from '../../hooks/useNoteReleases';
 import { Profile } from '../../types/profiles';
 import ControlGrid from './ControlGrid';
 import EmulationLog, { LogEntry } from './EmulationLog';
 
 interface EmulationViewProps {
+  releaseNote: ReleaseNote;
+  outputRoute?: string;
+  onEnableOutput?: () => void;
+  outputPending?: boolean;
   profile: Profile | null;
   isVirtualOutputEnabled: boolean;
 }
@@ -11,6 +16,7 @@ interface EmulationViewProps {
 const MAX_LOG_ENTRIES = 50;
 
 const EmulationView: React.FC<EmulationViewProps> = ({
+  releaseNote, outputRoute = '', onEnableOutput, outputPending = false,
   profile,
   isVirtualOutputEnabled,
 }) => {
@@ -27,29 +33,15 @@ const EmulationView: React.FC<EmulationViewProps> = ({
     });
   }, []);
 
-  if (!profile) {
-    return (
-      <div className="flex-1 flex items-center justify-center text-base-content/40">
-        <div className="text-center">
-          <div className="text-4xl mb-2">🎛</div>
-          <div className="text-sm">Select a profile to start emulating</div>
-          <div className="text-xs mt-1">Record a new profile from a connected device</div>
-        </div>
-      </div>
-    );
-  }
-
   return (
-    <div className="flex-1 flex flex-col overflow-hidden">
-      {!isVirtualOutputEnabled && (
-        <div className="px-4 py-2 bg-warning/10 border-b border-warning/30 text-warning text-xs flex items-center gap-2">
-          <svg width={14} height={14} viewBox="0 0 24 24" fill="currentColor">
-            <path d="M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z" />
-          </svg>
-          Virtual output is disabled. Enable "Act as MIDI source" in Sources to send MIDI.
-        </div>
-      )}
-
+    <div className="flex-1 min-h-0 flex flex-col overflow-auto">
+      <div className="px-4 py-2 border-b border-subtle text-xs flex items-center gap-2 flex-wrap">
+        {isVirtualOutputEnabled ? <span role="status">MIDI Output enabled</span> : <>
+          <span>Virtual output is disabled. Enable MIDI Output to let other programs receive MIDI from MIDIScout.</span>
+          <button className="btn btn-sm btn-primary" disabled={outputPending} onClick={onEnableOutput}>Enable MIDI Output</button>
+        </>}
+      </div>
+      {!profile ? <div className="flex-1 flex items-center justify-center p-4 text-base-content/60 text-sm">Select a profile to start emulating. Record a new profile from a connected device.</div> : <>
       <div className="px-4 py-2 border-b border-subtle bg-base-200">
         <div className="text-sm font-medium">{profile.name}</div>
         {profile.description && (
@@ -62,13 +54,17 @@ const EmulationView: React.FC<EmulationViewProps> = ({
 
       <div className="flex-1 overflow-y-auto">
         <ControlGrid
+          key={profile.id}
+          releaseNote={releaseNote}
+          outputRoute={outputRoute}
           controls={profile.controls}
-          disabled={!isVirtualOutputEnabled}
+          disabled={!isVirtualOutputEnabled || !outputRoute}
           onSend={handleSend}
         />
       </div>
 
       <EmulationLog entries={logEntries} />
+      </>}
     </div>
   );
 };

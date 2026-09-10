@@ -4,6 +4,8 @@ import { useRowNavigation } from '../../hooks/useRowNavigation';
 import { GroupedEventRow } from './GroupedEventRow';
 
 interface GroupedEventsTableProps {
+  followLive?: boolean;
+  onFollowLiveChange?: (enabled: boolean) => void;
   events: GroupedEvent[];
   emptyMessage?: string;
   selectedDevice?: string;
@@ -17,24 +19,20 @@ type SortKey = 'startTime' | 'eventType' | 'channel' | 'duration';
 type SortDirection = 'asc' | 'desc';
 
 export const GroupedEventsTable: React.FC<GroupedEventsTableProps> = memo(
-  ({ events, emptyMessage = 'No events captured yet', selectedDevice, filter, selectedIds, onSelectionChange, onRowDoubleClick }) => {
+  ({ followLive = true, onFollowLiveChange, events, emptyMessage = 'No events captured yet', selectedDevice, filter, selectedIds, onSelectionChange, onRowDoubleClick }) => {
     const [sortKey, setSortKey] = React.useState<SortKey>('startTime');
     const [sortDirection, setSortDirection] = React.useState<SortDirection>('desc');
     const tableRef = useRef<HTMLDivElement>(null);
 
-    // Auto-scroll to bottom when new events arrive (if already at bottom)
-    const wasAtBottom = useRef(true);
     useEffect(() => {
-      if (tableRef.current && wasAtBottom.current) {
-        tableRef.current.scrollTop = 0; // Events are sorted newest first
-      }
-    }, [events.length]);
-
-    const handleScroll = useCallback(() => {
-      if (tableRef.current) {
-        wasAtBottom.current = tableRef.current.scrollTop < 50; // Near top = newest
-      }
-    }, []);
+      if (followLive) { setSortKey('startTime'); setSortDirection('desc'); }
+    }, [followLive]);
+    useEffect(() => {
+      if (followLive && tableRef.current) tableRef.current.scrollTop = 0;
+    }, [followLive, events, selectedDevice, filter]);
+    const handleScroll = () => {
+      if (tableRef.current && tableRef.current.scrollTop > 0) onFollowLiveChange?.(false);
+    };
 
     // Filter events
     const filteredEvents = useMemo(() => {
@@ -80,16 +78,17 @@ export const GroupedEventsTable: React.FC<GroupedEventsTableProps> = memo(
     }, [filteredEvents, sortKey, sortDirection]);
 
     const rowProps = useRowNavigation(sortedEvents.map((event) => event.id), selectedIds, (ids) => {
-      wasAtBottom.current = false;
+      onFollowLiveChange?.(false);
       onSelectionChange(ids);
     }, (id) => {
-      wasAtBottom.current = false;
+      onFollowLiveChange?.(false);
       const event = sortedEvents.find((event) => event.id === id);
       if (event) onRowDoubleClick(event);
     });
 
     const handleSort = useCallback(
       (key: SortKey) => {
+        onFollowLiveChange?.(false);
         if (sortKey === key) {
           setSortDirection((prev) => (prev === 'asc' ? 'desc' : 'asc'));
         } else {
@@ -97,7 +96,7 @@ export const GroupedEventsTable: React.FC<GroupedEventsTableProps> = memo(
           setSortDirection('desc');
         }
       },
-      [sortKey]
+      [sortKey, onFollowLiveChange]
     );
 
     const SortIcon: React.FC<{ active: boolean; direction: SortDirection }> = ({
@@ -143,7 +142,7 @@ export const GroupedEventsTable: React.FC<GroupedEventsTableProps> = memo(
     return (
       <div
         ref={tableRef}
-        className="flex-1 overflow-auto"
+        className="flex-1 min-h-0 overflow-auto"
         onScroll={handleScroll}
       >
         <table role="grid" aria-label="Events" aria-multiselectable="true" className="table table-xs w-full">
@@ -187,6 +186,7 @@ export const GroupedEventsTable: React.FC<GroupedEventsTableProps> = memo(
             {sortedEvents.map((event) => (
               <GroupedEventRow
                 key={event.id}
+                onInspect={() => onFollowLiveChange?.(false)}
                 event={event}
                 isSelected={selectedIds.includes(event.id)}
                 rowProps={rowProps(event.id)}

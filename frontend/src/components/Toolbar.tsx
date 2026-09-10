@@ -8,6 +8,12 @@ import { ViewMode } from '../types/events';
 import { AppMode } from '../types/profiles';
 
 interface IToolbarProps {
+  groupedViewAvailable?: boolean;
+  onPreferences?: () => void;
+  onAbout?: () => void;
+  exportRequest?: number;
+  followLive?: boolean;
+  onFollowLiveChange?: (enabled: boolean) => void;
   isPlaying?: boolean | null;
   capturePending?: boolean;
   isRecording?: boolean;
@@ -180,6 +186,9 @@ const RecordIcon = () => (
 );
 
 const Toolbar: React.FunctionComponent<IToolbarProps> = ({
+  groupedViewAvailable = true,
+  onPreferences, onAbout, exportRequest = 0,
+  followLive = true, onFollowLiveChange,
   onTogglePlay,
   isPlaying = null,
   capturePending = false,
@@ -206,6 +215,12 @@ const Toolbar: React.FunctionComponent<IToolbarProps> = ({
   const scope = exportScopes?.[exportScope];
   const [showExportMenu, setShowExportMenu] = useState(false);
   const exportMenuRef = useRef<HTMLDivElement>(null);
+  const exportButtonRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => { if (exportRequest > 0) setShowExportMenu(true); }, [exportRequest]);
+  useEffect(() => {
+    if (showExportMenu) exportMenuRef.current?.querySelector('select')?.focus();
+  }, [showExportMenu]);
+  useEffect(() => { setShowExportMenu(false); }, [appMode]);
 
   const toggle = useCallback(() => {
     const newState = !isPlaying;
@@ -236,118 +251,50 @@ const Toolbar: React.FunctionComponent<IToolbarProps> = ({
   }, [showExportMenu]);
 
   return (
-    <div className="flex items-center justify-between px-4 py-2 border-b border-subtle">
-      <div className="flex items-center">
-        {/* Play/Pause button group */}
-        <div className="flex items-center rounded-md border border-subtle bg-base-200">
-          <button
-            className={`toolbar-btn ${isPlaying ? 'toolbar-btn-active' : ''}`}
-            onClick={toggle}
-            title={isPlaying === null ? 'Loading capture state' : isRecording ? 'Finish or cancel profile recording before pausing capture' : isPlaying ? 'Pause capture' : 'Resume capture'}
-            aria-label={isPlaying ? 'Pause capture' : 'Resume capture'}
-            disabled={isPlaying === null || capturePending || isRecording}
-          >
-            {isPlaying ? <PauseIcon /> : <PlayIcon />}
-          </button>
-        </div>
-
-        <span className="text-xs ml-2" role="status">{isPlaying === null ? 'Capture unknown' : isPlaying ? 'Capturing' : 'Paused'}</span>
-
-        <div className="toolbar-divider" />
-
-        {/* Clear button */}
-        <button
-          className="toolbar-btn"
-          onClick={onClearMessages}
-          title="Clear all messages"
-          disabled={appMode !== 'monitor'}
-        >
-          <ClearIcon />
-        </button>
-
-        {/* Delete selected button */}
-        {hasSelection && (
-          <>
-            <div className="toolbar-divider" />
-            <button
-              className="toolbar-btn text-error hover:bg-error/10"
-              onClick={onDeleteSelected}
-              title={`Delete ${selectionCount} selected`}
-            >
-              <TrashFill className="w-4 h-4" />
-            </button>
-            <span className="text-xs text-error ml-1">({selectionCount})</span>
-          </>
-        )}
-
-        <div className="toolbar-divider" />
-
-        {/* App mode toggle */}
+    <header className="desktop-toolbar shrink-0 px-3 py-2 border-b border-subtle">
+      <div className="flex items-center justify-between gap-2 flex-wrap">
         <div className="flex items-center rounded-md border border-subtle bg-base-200" aria-label="Application mode">
-          <button
-            className={`toolbar-btn !w-auto px-3 gap-1.5 ${appMode === 'monitor' ? 'toolbar-btn-active' : ''}`}
-            onClick={() => onAppModeChange?.('monitor')}
-            title="Monitor - View incoming MIDI messages"
-          >
-            <MonitorIcon />
-            <span className="text-xs font-medium">Monitor</span>
-          </button>
-          <button
-            className={`toolbar-btn !w-auto px-3 gap-1.5 ${appMode === 'emulate' ? 'toolbar-btn-active' : ''}`}
-            onClick={() => onAppModeChange?.('emulate')}
-            title="Emulate - Send MIDI using device profiles"
-          >
-            <EmulateIcon />
-            <span className="text-xs font-medium">Emulate</span>
-          </button>
+          <button className={`toolbar-btn !w-auto px-3 gap-1.5 ${appMode === 'monitor' ? 'toolbar-btn-active' : ''}`} aria-pressed={appMode === 'monitor'} onClick={() => onAppModeChange?.('monitor')} title="Monitor - View incoming MIDI messages"><MonitorIcon /><span>Monitor</span></button>
+          <button className={`toolbar-btn !w-auto px-3 gap-1.5 ${appMode === 'emulate' ? 'toolbar-btn-active' : ''}`} aria-pressed={appMode === 'emulate'} onClick={() => onAppModeChange?.('emulate')} title="Emulate - Send MIDI using device profiles"><EmulateIcon /><span>Emulate</span></button>
         </div>
-
-        <div className="toolbar-divider" />
-
-        {/* View mode toggle */}
-        <div className="flex items-center rounded-md border border-subtle bg-base-200">
-          <button
-            className={`toolbar-btn ${viewMode === 'grouped' ? 'toolbar-btn-active' : ''}`}
-            onClick={() => onViewModeChange?.('grouped')}
-            title="Grouped view - Shows related MIDI events together"
-          >
-            <GroupedViewIcon />
-          </button>
-          <button
-            className={`toolbar-btn ${viewMode === 'flat' ? 'toolbar-btn-active' : ''}`}
-            onClick={() => onViewModeChange?.('flat')}
-            title="Flat view - Shows individual MIDI messages"
-          >
-            <FlatViewIcon />
-          </button>
+        <div className="flex items-center gap-2">
+          <button className="btn btn-xs" onClick={onPreferences}>Preferences</button>
+          <details className="relative desktop-overflow">
+            <summary className="btn btn-xs" aria-label="More actions">More</summary>
+            <div className="absolute right-0 top-full z-50 mt-1 w-56 rounded border border-subtle bg-base-200 shadow-lg p-2 flex flex-col gap-1" onKeyDown={(event) => {
+              if (event.key === 'Escape') { const details = event.currentTarget.closest('details')!; details.open = false; details.querySelector('summary')?.focus(); }
+            }} onClick={(event) => {
+              if ((event.target as Element).closest('button')) { const details = event.currentTarget.closest('details')!; details.open = false; }
+            }}>
+              {appMode === 'monitor' && <>
+                <button className="btn btn-sm justify-start" onClick={onClearMessages} title="Clear all messages"><ClearIcon />Clear history</button>
+                {hasSelection && <button className="btn btn-sm justify-start text-error" onClick={onDeleteSelected} title={`Delete ${selectionCount} selected`}><TrashFill className="w-4 h-4" />Delete {selectionCount} selected</button>}
+              </>}
+              <button className="btn btn-sm justify-start" onClick={onRecordProfile} title="Record a device profile"><RecordIcon />Record Profile</button>
+              <button className="btn btn-sm justify-start" onClick={onAbout}>About MIDIScout</button>
+              <StatusIndicator connectedCount={connectedDevices} totalCount={totalDevices} />
+            </div>
+          </details>
         </div>
-
-        {/* Active events indicator */}
-        {viewMode === 'grouped' && activeEventCount > 0 && (
-          <span className="text-xs text-success ml-2 flex items-center gap-1">
-            <span className="w-2 h-2 rounded-full bg-success animate-pulse" />
-            {activeEventCount} active
-          </span>
-        )}
       </div>
-
-      {/* Right side: Record + Export + Status */}
-      <div className="flex items-center gap-3">
-        {/* Record Profile button (monitor mode only) */}
-        {appMode === 'monitor' && onRecordProfile && (
-          <button
-            className="toolbar-btn !w-auto px-3 gap-1.5"
-            onClick={onRecordProfile}
-            title="Record a device profile"
-          >
-            <RecordIcon />
-            <span className="text-xs font-medium">Record Profile</span>
-          </button>
-        )}
-
+      {appMode === 'emulate' && <span role="status" className="text-xs">{isPlaying === null ? 'Capture unknown' : isPlaying ? 'Capturing' : 'Paused'}</span>}
+      {appMode === 'monitor' && <div className="flex items-center gap-2 flex-wrap mt-2">
+        <button className={`toolbar-btn ${isPlaying ? 'toolbar-btn-active' : ''}`} onClick={toggle}
+          title={isPlaying === null ? 'Loading capture state' : isRecording ? 'Finish or cancel profile recording before pausing capture' : isPlaying ? 'Pause capture' : 'Resume capture'}
+          aria-label={isPlaying ? 'Pause capture' : 'Resume capture'} disabled={isPlaying === null || capturePending || isRecording}>
+          {isPlaying ? <PauseIcon /> : <PlayIcon />}
+        </button>
+        <span className="text-xs" role="status">{isPlaying === null ? 'Capture unknown' : isPlaying ? 'Capturing' : 'Paused'}</span>
+        <div className="flex rounded border border-subtle">
+          <button className={`toolbar-btn ${viewMode === 'grouped' ? 'toolbar-btn-active' : ''}`} disabled={!groupedViewAvailable} aria-pressed={viewMode === 'grouped'} onClick={() => onViewModeChange?.('grouped')} title="Grouped view - Shows related MIDI events together"><GroupedViewIcon /></button>
+          <button className={`toolbar-btn ${viewMode === 'flat' ? 'toolbar-btn-active' : ''}`} aria-pressed={viewMode === 'flat'} onClick={() => onViewModeChange?.('flat')} title="Flat view - Shows individual MIDI messages"><FlatViewIcon /></button>
+        </div>
+        <button className="btn btn-xs" aria-pressed={followLive} onClick={() => onFollowLiveChange?.(!followLive)}>Follow live</button>
+        <div className="ml-auto">
         {/* Export dropdown */}
         <div className="relative" ref={exportMenuRef}>
           <button
+            ref={exportButtonRef}
             className={`toolbar-btn flex items-center gap-1 ${messageCount === 0 ? 'opacity-50 cursor-not-allowed' : ''}`}
             onClick={() => messageCount > 0 && setShowExportMenu(!showExportMenu)}
             title={messageCount === 0 ? 'No messages to export' : 'Export messages'}
@@ -358,7 +305,7 @@ const Toolbar: React.FunctionComponent<IToolbarProps> = ({
             <ChevronDown />
           </button>
           {showExportMenu && (
-            <div className="absolute top-full right-0 mt-1 bg-base-200 border border-subtle rounded-md shadow-lg z-50 min-w-[240px]" onKeyDown={(event) => { if (event.key === 'Escape') setShowExportMenu(false); }}>
+            <div className="absolute top-full right-0 mt-1 bg-base-200 border border-subtle rounded-md shadow-lg z-50 min-w-[240px]" onKeyDown={(event) => { if (event.key === 'Escape') { setShowExportMenu(false); exportButtonRef.current?.focus(); } }}>
               <label className="block p-3 text-sm">Export scope
                 <select aria-label="Export scope" className="select select-sm w-full" value={exportScope} onChange={(event) => setExportScope(event.target.value as ExportScope)}>
                   <option value="all">All retained messages</option>
@@ -389,12 +336,10 @@ const Toolbar: React.FunctionComponent<IToolbarProps> = ({
           )}
         </div>
 
-        <StatusIndicator
-          connectedCount={connectedDevices}
-          totalCount={totalDevices}
-        />
-      </div>
-    </div>
+        </div>
+        {viewMode === 'grouped' && activeEventCount > 0 && <span className="text-xs">{activeEventCount} active</span>}
+      </div>}
+    </header>
   );
 };
 

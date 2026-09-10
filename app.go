@@ -283,6 +283,32 @@ func (a *App) IsVirtualOutputEnabled() bool {
 	return scout.IsVirtualOutputEnabled()
 }
 
+// GetMIDIOutputRoute returns the identity required for explicitly owned GUI notes.
+func (a *App) GetMIDIOutputRoute() string {
+	scout := a.readyScout()
+	if scout == nil {
+		return ""
+	}
+	return scout.GetMIDIOutputRoute()
+}
+
+func (a *App) BeginHeldNote(route string, channel, key, velocity uint8) (string, error) {
+	scout := a.readyScout()
+	if scout == nil {
+		return "", fmt.Errorf("MIDI output unavailable")
+	}
+	return scout.BeginHeldNote(route, channel, key, velocity)
+}
+
+func (a *App) EndHeldNote(token string) error {
+	// Shutdown already flushes all owned notes before closing the output.
+	scout := a.readyScout()
+	if scout == nil {
+		return nil
+	}
+	return scout.EndHeldNote(token)
+}
+
 // SendNoteOn sends a NoteOn message through the virtual output (channel is 1-based)
 func (a *App) SendNoteOn(channel, key, velocity uint8) error {
 	return a.scout.SendNoteOn(channel, key, velocity)

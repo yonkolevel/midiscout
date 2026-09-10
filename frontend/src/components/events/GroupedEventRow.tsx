@@ -5,6 +5,7 @@ import { EventHeatBar } from './EventHeatBar';
 import { midiNoteToName, getCCName } from '../../utils/midiNames';
 
 interface GroupedEventRowProps {
+  onInspect: () => void;
   event: GroupedEvent;
   isSelected: boolean;
   rowProps: React.HTMLAttributes<HTMLTableRowElement> & { ref: (row: HTMLTableRowElement | null) => void };
@@ -62,7 +63,7 @@ const getEventTextClass = (eventType: string): string => {
 };
 
 export const GroupedEventRow: React.FC<GroupedEventRowProps> = memo(
-  ({ event, isSelected, rowProps }) => {
+  ({ event, isSelected, rowProps, onInspect }) => {
     const [isExpanded, setIsExpanded] = useState(false);
     const isActive = event.state === 'active';
 
@@ -169,6 +170,7 @@ export const GroupedEventRow: React.FC<GroupedEventRowProps> = memo(
               className="p-1 hover:bg-base-300 rounded transition-colors"
               onClick={(e) => {
                 e.stopPropagation();
+                onInspect();
                 setIsExpanded(!isExpanded);
               }}
             >

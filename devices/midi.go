@@ -2,6 +2,7 @@ package devices
 
 import (
 	"fmt"
+	"github.com/google/uuid"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -105,6 +106,8 @@ type Scout struct {
 	VirtualOut          drivers.Out
 	virtualOutSendFunc  func(midi.Message) error
 	IsVirtualOutEnabled bool
+	virtualOutputRoute  string
+	heldOutputNotes     map[string]heldNote
 
 	// Output spies
 	OutputSpies map[string]*OutputSpy
@@ -586,6 +589,8 @@ func (s *Scout) EnableVirtualOutput() (err error) {
 	}
 	s.VirtualOut = virtualOut
 	s.virtualOutSendFunc = sendFunc
+	s.virtualOutputRoute = uuid.NewString()
+	s.heldOutputNotes = make(map[string]heldNote)
 	s.IsVirtualOutEnabled = true
 	notice = s.resourceStateNotice("output", "virtual_output_enabled", true)
 	return nil
@@ -603,11 +608,13 @@ func (s *Scout) disableVirtualOutput() []deviceNotice {
 	if s.VirtualOut == nil {
 		return nil
 	}
+	notices := s.flushHeldOutputNotes()
 	err := s.VirtualOut.Close()
+	s.virtualOutputRoute = ""
 	s.VirtualOut = nil
 	s.virtualOutSendFunc = nil
 	s.IsVirtualOutEnabled = false
-	notices := []deviceNotice{{info: "Virtual MIDI output disabled"}, s.resourceStateNotice("output", "virtual_output_enabled", false)}
+	notices = append(notices, deviceNotice{info: "Virtual MIDI output disabled"}, s.resourceStateNotice("output", "virtual_output_enabled", false))
 	if err != nil {
 		notices = append(notices, deviceNotice{err: fmt.Errorf("close virtual MIDI output: %w", err)})
 	}

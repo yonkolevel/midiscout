@@ -6,6 +6,9 @@ type Callback = (...args: any[]) => void;
 export function createWailsBridge() {
   const listeners = new Map<string, Set<Callback>>();
   const app = {
+    GetMIDIOutputRoute: vi.fn().mockResolvedValue('fixture-output-route'),
+    BeginHeldNote: vi.fn().mockResolvedValue('fixture-held-note'),
+    EndHeldNote: vi.fn().mockResolvedValue(undefined),
     ReadProfileLibrary: vi.fn().mockResolvedValue({ profiles: [], warnings: [] }),
     ReadOutputPorts: vi.fn().mockResolvedValue([]),
     DeleteProfile: vi.fn().mockResolvedValue(undefined),

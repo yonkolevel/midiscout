@@ -24,7 +24,8 @@ export default function ConfirmCaptureDialog({ title, description, confirmLabel,
     return () => {
       // Deletion can remove the invoking row/button; return to the workspace then.
       const target = invoker?.isConnected ? invoker : document.querySelector<HTMLElement>('main');
-      target?.focus();
+      const collapsedMenu = target?.closest('details:not([open])');
+      (collapsedMenu?.querySelector('summary') ?? target)?.focus();
     };
   }, []);
 

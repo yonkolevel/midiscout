@@ -1,11 +1,13 @@
 import * as React from 'react';
-import { useMemo } from 'react';
+import { useMemo, useRef, useEffect } from 'react';
 import { Filter, MIDIMessage, MessageType } from '../types';
 import { useRowNavigation } from '../hooks/useRowNavigation';
 import { useTableSort } from '../hooks/useTableSort';
 import SortableHeader from './table/SortableHeader';
 
 interface IMessagesTableProps {
+  followLive?: boolean;
+  onFollowLiveChange?: (enabled: boolean) => void;
   messages: MIDIMessage[];
   emptyMessage?: string;
   selectedDevice?: string;
@@ -85,6 +87,7 @@ const formatChannel = (channel: number): string => {
 type SortColumn = 'ID' | 'Type' | 'Channel' | 'Note';
 
 const MessagesTable: React.FunctionComponent<IMessagesTableProps> = ({
+  followLive = true, onFollowLiveChange,
   messages,
   emptyMessage = 'No messages to display',
   selectedDevice,
@@ -109,11 +112,23 @@ const MessagesTable: React.FunctionComponent<IMessagesTableProps> = ({
   }, [messages, selectedDevice, filter]);
 
   // Sort messages
-  const { sortedData, sortState, toggleSort } = useTableSort<SortColumn, MIDIMessage>(
+  const { sortedData, sortState, toggleSort, setSortState } = useTableSort<SortColumn, MIDIMessage>(
     filteredData,
     'ID',
     'desc'
   );
+
+  const scrollRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (followLive) setSortState({ column: 'ID', direction: 'desc' });
+  }, [followLive, setSortState]);
+  useEffect(() => {
+    if (followLive && scrollRef.current) scrollRef.current.scrollTop = 0;
+  }, [followLive, sortedData]);
+  const sort = (column: SortColumn) => {
+    if (column !== 'ID' || sortState.column !== 'ID' || sortState.direction === 'desc') onFollowLiveChange?.(false);
+    toggleSort(column);
+  };
 
   const rowProps = useRowNavigation(sortedData.map((row) => row.ID), selectedIds, onSelectionChange, (id) => {
     const message = sortedData.find((row) => row.ID === id);
@@ -121,8 +136,8 @@ const MessagesTable: React.FunctionComponent<IMessagesTableProps> = ({
   });
 
   return (
-    <div className="flex-1 overflow-hidden">
-      <div className="h-full overflow-auto">
+    <div className="flex-1 min-h-0 overflow-hidden">
+      <div ref={scrollRef} className="h-full overflow-auto" onScroll={(event) => { if (event.currentTarget.scrollTop > 0) onFollowLiveChange?.(false); }}>
         <table role="grid" aria-label="Messages" aria-multiselectable="true" className="w-full">
           <thead className="sticky top-0 bg-base-100 z-10">
             <tr className="border-b border-subtle">
@@ -132,7 +147,7 @@ const MessagesTable: React.FunctionComponent<IMessagesTableProps> = ({
                 column="ID"
                 currentColumn={sortState.column}
                 direction={sortState.direction}
-                onSort={(col) => toggleSort(col as SortColumn)}
+                onSort={(col) => sort(col as SortColumn)}
                 className="w-20"
               />
               <SortableHeader
@@ -140,14 +155,14 @@ const MessagesTable: React.FunctionComponent<IMessagesTableProps> = ({
                 column="Type"
                 currentColumn={sortState.column}
                 direction={sortState.direction}
-                onSort={(col) => toggleSort(col as SortColumn)}
+                onSort={(col) => sort(col as SortColumn)}
               />
               <SortableHeader
                 label="Channel"
                 column="Channel"
                 currentColumn={sortState.column}
                 direction={sortState.direction}
-                onSort={(col) => toggleSort(col as SortColumn)}
+                onSort={(col) => sort(col as SortColumn)}
                 className="w-24"
               />
               <SortableHeader
@@ -155,7 +170,7 @@ const MessagesTable: React.FunctionComponent<IMessagesTableProps> = ({
                 column="Note"
                 currentColumn={sortState.column}
                 direction={sortState.direction}
-                onSort={(col) => toggleSort(col as SortColumn)}
+                onSort={(col) => sort(col as SortColumn)}
               />
             </tr>
           </thead>

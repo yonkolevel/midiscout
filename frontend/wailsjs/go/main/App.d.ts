@@ -3,6 +3,8 @@
 import {main} from '../models';
 import {devices} from '../models';
 
+export function BeginHeldNote(arg1:string,arg2:number,arg3:number,arg4:number):Promise<string>;
+
 export function BeginRecordingProfile(arg1:string):Promise<main.CaptureState>;
 
 export function DeleteProfile(arg1:string):Promise<void>;
@@ -15,6 +17,8 @@ export function EnableVirtualDestination():Promise<void>;
 
 export function EnableVirtualOutput():Promise<void>;
 
+export function EndHeldNote(arg1:string):Promise<void>;
+
 export function ExportMessagesCSV():Promise<string>;
 
 export function ExportMessagesJSON():Promise<string>;
@@ -24,6 +28,8 @@ export function ExportMessagesScoped(arg1:string,arg2:Array<number>):Promise<str
 export function GetCaptureState():Promise<main.CaptureState>;
 
 export function GetDevices():Promise<Array<devices.MIDIDevice>>;
+
+export function GetMIDIOutputRoute():Promise<string>;
 
 export function GetOutputPorts():Promise<Array<string>>;
 

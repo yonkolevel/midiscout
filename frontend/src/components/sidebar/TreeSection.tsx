@@ -38,6 +38,7 @@ const TreeSection: React.FC<TreeSectionProps> = ({
     <div className={nested ? 'ml-2' : 'mb-1'}>
       <button
         className={`tree-section-header w-full ${nested ? 'py-1' : ''}`}
+        aria-expanded={expanded}
         onClick={() => setExpanded(!expanded)}
       >
         <ChevronIcon expanded={expanded} />

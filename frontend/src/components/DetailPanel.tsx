@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useRef } from 'react';
 import { MIDIMessage, MessageType } from '../types';
 import { GroupedEvent, EventType } from '../types/events';
 import DecodedView from './detail/DecodedView';
@@ -65,12 +65,15 @@ const DetailPanel: React.FC<DetailPanelProps> = ({
   onClose,
 }) => {
   const [activeTab, setActiveTab] = useState<Tab>('decoded');
-  const minHeight = 150;
-  const maxHeight = 500;
+  const panelRef = useRef<HTMLElement>(null);
+  const minHeight = 100;
 
   const handleResize = useCallback(
     (delta: number) => {
-      const newHeight = Math.min(maxHeight, Math.max(minHeight, height + delta));
+      const available = panelRef.current?.parentElement?.clientHeight ?? 0;
+      const maxHeight = available > 0 ? Math.max(0, Math.min(500, available - 120, available * 0.55)) : 500;
+      const currentHeight = panelRef.current?.clientHeight || height;
+      const newHeight = Math.min(maxHeight, Math.max(minHeight, currentHeight + delta));
       onHeightChange(newHeight);
     },
     [height, onHeightChange]
@@ -92,7 +95,7 @@ const DetailPanel: React.FC<DetailPanelProps> = ({
   const showRawTab = !!message;
 
   return (
-    <section aria-label="Inspector" className="flex flex-col border-t border-subtle bg-base-100" style={{ height }}>
+    <section ref={panelRef} aria-label="Inspector" className="flex shrink-0 min-h-0 flex-col border-t border-subtle bg-base-100" style={{ height, maxHeight: 'min(55%, calc(100% - 120px))' }}>
       <ResizeHandle onResize={handleResize} />
 
       {/* Header */}

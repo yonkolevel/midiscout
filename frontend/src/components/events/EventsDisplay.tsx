@@ -6,6 +6,8 @@ import { eventFilterFor } from '../../utils/eventFilter';
 import MessagesTable from '../MessagesTable';
 
 interface EventsDisplayProps {
+  followLive: boolean;
+  onFollowLiveChange: (enabled: boolean) => void;
   viewMode: ViewMode;
   emptyCaptureMessage: string;
   // Grouped events props
@@ -24,6 +26,7 @@ interface EventsDisplayProps {
 
 export const EventsDisplay: React.FC<EventsDisplayProps> = memo(
   ({
+    followLive, onFollowLiveChange,
     viewMode,
     emptyCaptureMessage,
     groupedEvents,
@@ -42,6 +45,8 @@ export const EventsDisplay: React.FC<EventsDisplayProps> = memo(
     if (viewMode === 'grouped' && eventFilter !== null) {
       return (
         <GroupedEventsTable
+          followLive={followLive}
+          onFollowLiveChange={onFollowLiveChange}
           events={groupedEvents}
           emptyMessage={groupedEvents.length > 0 || (messages.length > 0 && (selectedDevice || filter !== 'all'))
             ? 'No events match the current filters.'
@@ -61,6 +66,8 @@ export const EventsDisplay: React.FC<EventsDisplayProps> = memo(
 
     return (
       <MessagesTable
+        followLive={followLive}
+        onFollowLiveChange={onFollowLiveChange}
         messages={messages}
         emptyMessage={messages.length > 0 ? 'No messages match the current filters.' : emptyCaptureMessage}
         selectedDevice={selectedDevice}

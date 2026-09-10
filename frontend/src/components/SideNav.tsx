@@ -143,7 +143,7 @@ const SideNav: React.FunctionComponent<SideNavProps> = ({
 
         {/* Collapsed device indicators */}
         <div className="flex-1 flex flex-col items-center py-2 gap-1">
-          {devices.slice(0, 5).map((device) => (
+          {appMode === 'monitor' && devices.slice(0, 5).map((device) => (
             <button
               key={device.id}
               className={`w-8 h-8 rounded flex items-center justify-center transition-colors ${
@@ -152,12 +152,13 @@ const SideNav: React.FunctionComponent<SideNavProps> = ({
                   : 'hover:bg-subtle text-base-content/60'
               }`}
               onClick={() => handleDeviceClick(device.id)}
+              aria-pressed={selectedDevice === device.id}
               title={device.name}
             >
               <span className={`status-dot-lg ${device.isConnected ? 'bg-success' : 'bg-error'}`} />
             </button>
           ))}
-          {devices.length > 5 && (
+          {appMode === 'monitor' && devices.length > 5 && (
             <span className="text-xxs text-base-content/40">+{devices.length - 5}</span>
           )}
         </div>
@@ -185,7 +186,7 @@ const SideNav: React.FunctionComponent<SideNavProps> = ({
       {/* Header with collapse button */}
       <div className="flex items-center justify-between px-3 py-2 border-b border-subtle">
         <span className="text-xs font-semibold text-base-content/60 uppercase tracking-wider">
-          Devices
+          {appMode === 'monitor' ? 'Devices' : 'Profiles / Output'}
         </span>
         <button
           className="p-1 hover:bg-subtle rounded transition-colors"
@@ -197,75 +198,6 @@ const SideNav: React.FunctionComponent<SideNavProps> = ({
       </div>
 
       <div className="flex-1 overflow-y-auto py-2">
-        {/* Sources Section - always visible */}
-        <TreeSection
-          title="Sources"
-          icon={<SourceIcon />}
-          defaultExpanded={true}
-        >
-          {/* Virtual Destination */}
-          <label className="flex items-center gap-2 px-3 py-1.5 hover:bg-subtle cursor-pointer">
-            <input
-              type="checkbox"
-              disabled={routingDisabled}
-              className="checkbox checkbox-xs checkbox-primary"
-              checked={isVirtualEnabled}
-              onChange={(e) => onToggleVirtual?.(e.target.checked)}
-            />
-            <span className="text-xs">Act as destination for other programs</span>
-          </label>
-
-          {/* Virtual Output */}
-          <label className="flex items-center gap-2 px-3 py-1.5 hover:bg-subtle cursor-pointer">
-            <input
-              type="checkbox"
-              disabled={routingDisabled}
-              className="checkbox checkbox-xs checkbox-primary"
-              checked={isVirtualOutputEnabled}
-              onChange={(e) => onToggleVirtualOutput?.(e.target.checked)}
-            />
-            <span className="text-xs">Act as MIDI source for other programs</span>
-          </label>
-
-          {/* Test Note Button */}
-          {isVirtualOutputEnabled && (
-            <div className="px-3 py-1">
-              <button
-                className="btn btn-xs btn-outline btn-primary w-full"
-                onClick={onSendTestNote}
-                disabled={routingDisabled}
-              >
-                Send Test Note (C4)
-              </button>
-            </div>
-          )}
-
-          {/* Spy on Outputs */}
-          {outputPorts.length > 0 && (
-            <TreeSection
-              title="Spy on output to destinations"
-              defaultExpanded={true}
-              nested
-            >
-              {outputPorts.map((port) => (
-                <label
-                  key={port}
-                  className="flex items-center gap-2 px-3 py-1.5 hover:bg-subtle cursor-pointer"
-                >
-                  <input
-                    type="checkbox"
-                    disabled={routingDisabled}
-                    className="checkbox checkbox-xs checkbox-primary"
-                    checked={spyingOutputs.includes(port)}
-                    onChange={(e) => onToggleSpyOutput?.(port, e.target.checked)}
-                  />
-                  <span className="text-xs truncate" title={port}>{port}</span>
-                </label>
-              ))}
-            </TreeSection>
-          )}
-        </TreeSection>
-
         {appMode === 'emulate' ? (
           /* Profiles Section (emulate mode) */
           <TreeSection
@@ -353,6 +285,77 @@ const SideNav: React.FunctionComponent<SideNavProps> = ({
             </TreeSection>
           </>
         )}
+        {/* Sources Section - always visible */}
+        <TreeSection
+          title={appMode === 'monitor' ? 'Virtual Input / Output' : 'Output'}
+          icon={<SourceIcon />}
+          defaultExpanded={true}
+        >
+          {appMode === 'monitor' && <>
+          {/* Virtual Destination */}
+          <label className="flex items-center gap-2 px-3 py-1.5 hover:bg-subtle cursor-pointer">
+            <input
+              type="checkbox"
+              disabled={routingDisabled}
+              className="checkbox checkbox-xs checkbox-primary"
+              checked={isVirtualEnabled}
+              onChange={(e) => onToggleVirtual?.(e.target.checked)}
+            />
+            <span className="text-xs">Act as destination for other programs</span>
+          </label>
+
+          </>}
+          {/* Virtual Output */}
+          <label className="flex items-center gap-2 px-3 py-1.5 hover:bg-subtle cursor-pointer">
+            <input
+              type="checkbox"
+              disabled={routingDisabled}
+              className="checkbox checkbox-xs checkbox-primary"
+              checked={isVirtualOutputEnabled}
+              onChange={(e) => onToggleVirtualOutput?.(e.target.checked)}
+            />
+            <span className="text-xs">Act as MIDI source for other programs</span>
+          </label>
+
+          {/* Test Note Button */}
+          {isVirtualOutputEnabled && (
+            <div className="px-3 py-1">
+              <button
+                className="btn btn-xs btn-outline btn-primary w-full"
+                onClick={onSendTestNote}
+                disabled={routingDisabled}
+              >
+                Send Test Note (C4)
+              </button>
+            </div>
+          )}
+
+          {/* Spy on Outputs */}
+          {appMode === 'monitor' && outputPorts.length > 0 && (
+            <TreeSection
+              title="Spy on output to destinations"
+              defaultExpanded={true}
+              nested
+            >
+              {outputPorts.map((port) => (
+                <label
+                  key={port}
+                  className="flex items-center gap-2 px-3 py-1.5 hover:bg-subtle cursor-pointer"
+                >
+                  <input
+                    type="checkbox"
+                    disabled={routingDisabled}
+                    className="checkbox checkbox-xs checkbox-primary"
+                    checked={spyingOutputs.includes(port)}
+                    onChange={(e) => onToggleSpyOutput?.(port, e.target.checked)}
+                  />
+                  <span className="text-xs truncate" title={port}>{port}</span>
+                </label>
+              ))}
+            </TreeSection>
+          )}
+        </TreeSection>
+
       </div>
 
       {/* Footer */}
