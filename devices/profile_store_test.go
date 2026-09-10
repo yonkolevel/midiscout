@@ -252,3 +252,50 @@ func TestSaveProfileCreatesDirectory(t *testing.T) {
 		t.Fatal("expected directory to be created")
 	}
 }
+
+func TestListProfilesPreservesLegacyJSONEmptyShapes(t *testing.T) {
+	for _, scenario := range []struct {
+		name, want string
+		readError  bool
+	}{
+		{name: "missing", want: "[]"},
+		{name: "existing empty", want: "null"},
+		{name: "all corrupt", want: "null"},
+		{name: "read error", want: "null", readError: true},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			dir := t.TempDir()
+			switch scenario.name {
+			case "missing":
+				dir = filepath.Join(dir, "missing")
+			case "all corrupt":
+				if err := os.WriteFile(filepath.Join(dir, "broken.json"), []byte("not JSON"), 0600); err != nil {
+					t.Fatal(err)
+				}
+			case "read error":
+				dir = filepath.Join(dir, "not-a-directory")
+				if err := os.WriteFile(dir, []byte("file"), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			store := NewProfileStore(dir)
+			profiles, err := store.ListProfiles()
+			if (err != nil) != scenario.readError {
+				t.Fatalf("read error = %v", err)
+			}
+			encoded, err := json.Marshal(profiles)
+			if err != nil || string(encoded) != scenario.want {
+				t.Fatalf("legacy list JSON = %s, want %s (err %v)", encoded, scenario.want, err)
+			}
+			if !scenario.readError {
+				library, err := store.ReadProfileLibrary()
+				if err != nil || library.Profiles == nil || library.Warnings == nil {
+					t.Fatalf("GUI read does not normalize arrays: %+v, %v", library, err)
+				}
+				if scenario.name == "all corrupt" && len(library.Warnings) != 1 {
+					t.Fatalf("missing GUI diagnostic: %+v", library)
+				}
+			}
+		})
+	}
+}

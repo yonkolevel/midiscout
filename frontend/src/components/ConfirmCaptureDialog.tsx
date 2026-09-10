@@ -5,11 +5,13 @@ interface ConfirmCaptureDialogProps {
   description: string;
   confirmLabel: string;
   disabled?: boolean;
+  pending?: boolean;
+  error?: string;
   onConfirm: () => void;
   onCancel: () => void;
 }
 
-export default function ConfirmCaptureDialog({ title, description, confirmLabel, disabled, onConfirm, onCancel }: ConfirmCaptureDialogProps) {
+export default function ConfirmCaptureDialog({ title, description, confirmLabel, disabled, pending, error, onConfirm, onCancel }: ConfirmCaptureDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
   const titleId = useId();
@@ -28,13 +30,15 @@ export default function ConfirmCaptureDialog({ title, description, confirmLabel,
 
   return (
     <dialog ref={dialogRef} className="modal" aria-modal="true" aria-labelledby={titleId} aria-describedby={descriptionId}
-      onCancel={(event) => { event.preventDefault(); onCancel(); }}>
+      onCancel={(event) => { event.preventDefault(); if (!pending) onCancel(); }}>
       <div className="modal-box">
         <h2 id={titleId} className="font-semibold text-lg">{title}</h2>
         <p id={descriptionId} className="py-4">{description}</p>
+        {error && <p role="alert" className="text-error">{error}</p>}
+        {pending && <p role="status">Working…</p>}
         <div className="modal-action">
-          <button ref={cancelRef} className="btn" onClick={onCancel}>Cancel</button>
-          <button className="btn btn-error" disabled={disabled} onClick={onConfirm}>{confirmLabel}</button>
+          <button ref={cancelRef} disabled={pending} className="btn" onClick={onCancel}>Cancel</button>
+          <button className="btn btn-error" disabled={disabled || pending} onClick={onConfirm}>{confirmLabel}</button>
         </div>
       </div>
     </dialog>

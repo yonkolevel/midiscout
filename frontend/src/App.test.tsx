@@ -80,7 +80,7 @@ it('keeps queued grouped events through React updates and cancels the frame on u
     queued.forEach((callback) => callback(0));
   });
   const { unmount } = render(<StrictMode><App /></StrictMode>);
-  await waitFor(() => expect(bridge.app.ListProfiles).toHaveBeenCalled());
+  await waitFor(() => expect(bridge.app.ReadProfileLibrary).toHaveBeenCalled());
   const start = (id: string, note: number) => act(() => bridge.emit('midi_event_start', {
     id, eventType: 'Note', state: 'active', deviceId: 'Fixture Keyboard',
     channel: 1, startTime: 123, endTime: null, duration: 0, note,
@@ -101,21 +101,22 @@ it('keeps queued grouped events through React updates and cancels the frame on u
   expect(bridge.listenerCount('midi_event_start')).toBe(0);
 });
 
-it('exposes a rejected native export to the App error path and can retry', async () => {
-  const failure = new Error('Native save failed');
-  bridge.app.ExportMessagesJSON.mockRejectedValueOnce(failure);
-  const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+it('exports a selected retained snapshot, reports native failure, and retries the same IDs', async () => {
+  bridge.app.ExportMessagesScoped.mockRejectedValueOnce(new Error('Native save failed'));
   render(<App />);
   receiveNote();
+  fireEvent.click(screen.getByRole('row', { name: /NoteOn.*Note 60/ }));
   fireEvent.click(screen.getByTitle('Export messages'));
-  fireEvent.mouseDown(screen.getByText('Export as JSON'));
-  await waitFor(() => expect(error).toHaveBeenCalledWith('Export failed:', failure));
-  // Current cancellation contract is an empty path, not an exception.
-  fireEvent.click(screen.getByTitle('Export messages'));
-  fireEvent.mouseDown(screen.getByText('Export as JSON'));
-  await waitFor(() => expect(bridge.app.ExportMessagesJSON).toHaveBeenCalledTimes(2));
-  expect(error).toHaveBeenCalledTimes(1);
-  expect(screen.getByTitle('Export messages')).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('Export scope'), { target: { value: 'selected' } });
+  expect(screen.getByText('1 retained message')).toBeInTheDocument();
+  fireEvent.click(screen.getByText('Export as JSON'));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Native save failed');
+  act(() => bridge.emit('midi_message', { ID: 43, Type: 'NoteOn', Channel: 1, Note: 62, Velocity: 80, Value: 0, DeviceID: 'Fixture Keyboard', Timestamp: 124 }));
+  fireEvent.click(screen.getByRole('button', { name: 'Retry export' }));
+  await waitFor(() => expect(bridge.app.ExportMessagesScoped).toHaveBeenCalledTimes(2));
+  expect(bridge.app.ExportMessagesScoped.mock.calls).toEqual([['json', [42]], ['json', [42]]]);
+  await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+  expect(screen.getByText('Export cancelled')).toBeInTheDocument();
 });
 
 // GUI metadata is additive: historical/public packets without it still work.
@@ -166,14 +167,13 @@ it('ignores hydration from a cleaned-up StrictMode subscription', async () => {
 it('keeps the topology subscription useful after failed hydration', async () => {
   const failure = new Error('snapshot unavailable');
   bridge.app.GetDevices.mockRejectedValueOnce(failure);
-  const error = vi.spyOn(console, 'error').mockImplementation(() => {});
   render(<App />);
-  await waitFor(() => expect(error).toHaveBeenCalledWith('Failed to load connected devices:', failure));
+  expect(await screen.findByRole('alert')).toHaveTextContent('snapshot unavailable');
   expect(screen.getByText('Input discovery unavailable. Waiting for a device update or Virtual Input.')).toBeInTheDocument();
   expect(screen.queryByText('No input devices connected. Connect a MIDI input or enable Virtual Input.')).not.toBeInTheDocument();
   act(() => bridge.emit('connected_devices', { 'Recovered Keyboard': true }));
   expect(screen.getByText('Recovered Keyboard')).toBeInTheDocument();
-  act(() => bridge.emit('connected_devices', {}));
+  await act(async () => bridge.emit('connected_devices', {}));
   expect(screen.queryByText('Recovered Keyboard')).not.toBeInTheDocument();
 });
 
@@ -354,25 +354,25 @@ it('hydrates profiles and routing after acknowledged initialization rather than 
   localStorage.setItem('midiscout-app-mode', JSON.stringify('emulate'));
   const pending = { initialized: false, available: false, error: '', recordingError: '', recordingSession: 0, capturing: false, recording: false, revision: 0 };
   bridge.app.GetCaptureState.mockResolvedValue(pending);
-  bridge.app.ListProfiles.mockResolvedValue([{ id: 'saved', name: 'Saved profile', controls: [] }]);
+  bridge.app.ReadProfileLibrary.mockResolvedValue({ profiles: [{ id: 'saved', name: 'Saved profile', controls: [] }], warnings: [] });
   bridge.app.IsVirtualDestinationEnabled.mockResolvedValue(true);
   bridge.app.IsVirtualOutputEnabled.mockResolvedValue(true);
-  bridge.app.GetOutputPorts.mockResolvedValue(['Ready output']);
+  bridge.app.ReadOutputPorts.mockResolvedValue(['Ready output']);
   bridge.app.GetSpyingOutputs.mockResolvedValue(['Ready output']);
   render(<App />);
   await screen.findByText('Capture unknown');
-  expect(bridge.app.ListProfiles).not.toHaveBeenCalled();
-  expect(bridge.app.GetOutputPorts).not.toHaveBeenCalled();
+  expect(bridge.app.ReadProfileLibrary).not.toHaveBeenCalled();
+  expect(bridge.app.ReadOutputPorts).not.toHaveBeenCalled();
   // Profile service is ready independently of MIDI enumeration.
   act(() => bridge.emit('capture_state', { ...pending, initialized: true, revision: 1 }));
   expect(await screen.findByText('Saved profile')).toBeInTheDocument();
-  expect(bridge.app.GetOutputPorts).not.toHaveBeenCalled();
+  expect(bridge.app.ReadOutputPorts).not.toHaveBeenCalled();
   act(() => bridge.emit('capture_state', { ...pending, initialized: true, available: true, capturing: true, revision: 2 }));
   expect(await screen.findByText('Capturing')).toBeInTheDocument();
   await waitFor(() => expect(bridge.app.GetSpyingOutputs).toHaveBeenCalled());
   expect(bridge.app.IsVirtualDestinationEnabled).toHaveBeenCalled();
   expect(bridge.app.IsVirtualOutputEnabled).toHaveBeenCalled();
-  expect(bridge.app.GetOutputPorts).toHaveBeenCalled();
+  expect(bridge.app.ReadOutputPorts).toHaveBeenCalled();
 });
 
 it('does not overwrite a live routing acknowledgement with an older startup snapshot', async () => {
@@ -881,4 +881,267 @@ it('retains keyboard copy focus through live inspector updates and completion', 
   await user.keyboard(' ');
   await screen.findByText('Copied value');
   expect(writeText).toHaveBeenLastCalledWith('0');
+});
+
+it.each(['filtered', 'selected'])('exports %s Events as retained raw group members, with incomplete history (AE9)', async (scope) => {
+  localStorage.setItem('midiscout-view-mode', JSON.stringify('grouped'));
+  const flush = frameHarness();
+  render(<App />);
+  act(() => {
+    ['NoteOn', 'Aftertouch', 'NoteOff'].forEach((Type, index) => bridge.emit('midi_message', {
+      ID: index + 1, Type, Channel: 1, Note: 60, Velocity: 100, Value: 0, DeviceID: 'Fixture Keyboard', Timestamp: 123 + index,
+    }));
+    bridge.emit('midi_event_start', { ...groupFixture(), messageIds: [1, 2, 3, 2], state: 'completed', endTime: 125 });
+  });
+  flush();
+  fireEvent.click(screen.getByTitle('Note On'));
+  fireEvent.click(screen.getByRole('row', { name: /Note.*C4/ }));
+  fireEvent.click(screen.getByTitle('Export messages'));
+  fireEvent.change(screen.getByLabelText('Export scope'), { target: { value: scope } });
+  expect(screen.getByText('1 group / 3 retained messages')).toBeInTheDocument();
+  fireEvent.click(screen.getByText('Export as JSON'));
+  await waitFor(() => expect(bridge.app.ExportMessagesScoped).toHaveBeenLastCalledWith('json', [1, 2, 3]));
+  await screen.findByText('Export cancelled');
+  act(() => bridge.emit('midi_messages_trimmed', [1]));
+  fireEvent.click(screen.getByTitle('Export messages'));
+  expect(screen.getByText('1 group / 2 retained messages')).toBeInTheDocument();
+  expect(screen.getByText(/Incomplete history:/)).toBeInTheDocument();
+  fireEvent.click(screen.getByText('Export as CSV'));
+  await waitFor(() => expect(bridge.app.ExportMessagesScoped).toHaveBeenLastCalledWith('csv', [2, 3]));
+});
+
+it('exports filtered Messages as raw rows only and requires fresh scope after disappearance', async () => {
+  bridge.app.ExportMessagesScoped.mockRejectedValueOnce(new Error('export scope changed: 1 requested messages are no longer retained; choose a fresh export scope'));
+  render(<App />);
+  act(() => ['NoteOn', 'Aftertouch', 'NoteOff'].forEach((Type, index) => bridge.emit('midi_message', {
+    ID: index + 1, Type, Channel: 1, Note: 60, Velocity: 100, Value: 0, DeviceID: 'Fixture Keyboard', Timestamp: 123 + index,
+  })));
+  fireEvent.click(screen.getByTitle('Note On'));
+  fireEvent.click(screen.getByTitle('Export messages'));
+  fireEvent.change(screen.getByLabelText('Export scope'), { target: { value: 'filtered' } });
+  expect(screen.getByText('1 retained message')).toBeInTheDocument();
+  fireEvent.click(screen.getByText('Export as JSON'));
+  expect(await screen.findByRole('alert')).toHaveTextContent('choose a fresh export scope');
+  expect(bridge.app.ExportMessagesScoped).toHaveBeenCalledExactlyOnceWith('json', [1]);
+  expect(screen.queryByRole('button', { name: 'Retry export' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByTitle('Export messages'));
+  fireEvent.change(screen.getByLabelText('Export scope'), { target: { value: 'all' } });
+  fireEvent.click(screen.getByText('Export as CSV'));
+  await waitFor(() => expect(bridge.app.ExportMessagesScoped).toHaveBeenLastCalledWith('csv', [1, 2, 3]));
+});
+
+it('distinguishes failed profile reads from empty libraries and retries without MIDI availability', async () => {
+  localStorage.setItem('midiscout-app-mode', JSON.stringify('emulate'));
+  bridge.app.GetCaptureState.mockResolvedValue({ initialized: true, available: false, error: '', recordingError: '', capturing: false, recording: false, revision: 1 });
+  bridge.app.ReadProfileLibrary.mockRejectedValueOnce(new Error('directory unreadable'));
+  render(<App />);
+  expect(await screen.findByText(/directory unreadable/)).toBeInTheDocument();
+  expect(screen.queryByText('No profiles saved yet')).not.toBeInTheDocument();
+  bridge.app.ReadProfileLibrary.mockResolvedValue({ profiles: [{ id: 'p1', name: 'Saved Keyboard', controls: [] }], warnings: ['bad.json: invalid profile JSON'] });
+  fireEvent.click(screen.getByRole('button', { name: 'Retry profile library' }));
+  expect(await screen.findByText('Saved Keyboard')).toBeInTheDocument();
+  expect(screen.getByText(/bad.json: invalid profile JSON/)).toBeInTheDocument();
+  bridge.app.ReadProfileLibrary.mockRejectedValueOnce(new Error('read denied'));
+  fireEvent.click(screen.getByRole('button', { name: 'Retry profile library' }));
+  expect(await screen.findByText(/read denied/)).toBeInTheDocument();
+  expect(screen.getByText('Saved Keyboard')).toBeInTheDocument();
+});
+
+it('confirms profile deletion separately, preserves failed retry, and does not repeat a successful deletion after refresh failure', async () => {
+  localStorage.setItem('midiscout-app-mode', JSON.stringify('emulate'));
+  bridge.app.ReadProfileLibrary.mockResolvedValue({ profiles: [{ id: 'p1', name: 'Saved Keyboard', controls: [] }], warnings: [] });
+  bridge.app.DeleteProfile.mockRejectedValueOnce(new Error('delete denied'));
+  render(<App />); receiveNote();
+  fireEvent.click(await screen.findByTitle('Delete profile'));
+  expect(screen.getByRole('dialog')).toHaveTextContent('Saved Keyboard');
+  expect(screen.getByRole('dialog')).toHaveTextContent('Capture history is not affected');
+  fireEvent.click(screen.getByRole('button', { name: 'Delete saved profile' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('delete denied');
+  expect(screen.getByText('Saved Keyboard')).toBeInTheDocument();
+  bridge.app.ReadProfileLibrary.mockRejectedValueOnce(new Error('refresh denied'));
+  fireEvent.click(screen.getByRole('button', { name: 'Delete saved profile' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  expect(screen.getByRole('alert')).toHaveTextContent(/Profile deleted.*refresh denied/);
+  expect(screen.queryByText('Saved Keyboard')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Retry profile library' }));
+  await waitFor(() => expect(bridge.app.ReadProfileLibrary).toHaveBeenCalledTimes(3));
+  expect(bridge.app.DeleteProfile).toHaveBeenCalledTimes(2);
+  expect(bridge.runtime.EventsEmit).not.toHaveBeenCalledWith('clear_messages');
+  fireEvent.click(screen.getByTitle('Monitor - View incoming MIDI messages'));
+  expect(screen.getByRole('row', { name: /NoteOn.*Note 60/ })).toBeInTheDocument();
+});
+
+it('keeps routing target and acknowledged state through a failed action and retry', async () => {
+  bridge.app.ReadOutputPorts.mockResolvedValue(['Synth']);
+  bridge.app.SpyOnOutput.mockRejectedValueOnce(new Error('port busy'));
+  render(<App />);
+  const target = await screen.findByRole('checkbox', { name: 'Synth' });
+  fireEvent.click(target);
+  expect(await screen.findByRole('alert')).toHaveTextContent('port busy');
+  expect(target).not.toBeChecked();
+  let resolve!: () => void;
+  bridge.app.SpyOnOutput.mockImplementationOnce(() => new Promise<void>((done) => { resolve = done; }));
+  fireEvent.click(screen.getByRole('button', { name: 'Retry routing action' }));
+  expect(target).toBeDisabled();
+  expect(screen.getByText(/Updating spy: Synth/)).toBeInTheDocument();
+  await act(async () => resolve());
+  expect(target).toBeChecked();
+  expect(bridge.app.SpyOnOutput.mock.calls).toEqual([['Synth'], ['Synth']]);
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+});
+
+it('reports failed output reads with stale retained outputs, then a genuinely empty retry', async () => {
+  bridge.app.ReadOutputPorts.mockResolvedValue(['Synth']);
+  render(<App />);
+  expect(await screen.findByRole('checkbox', { name: 'Synth' })).toBeInTheDocument();
+  bridge.app.ReadOutputPorts.mockRejectedValueOnce(new Error('enumeration failed'));
+  act(() => bridge.emit('connected_devices', { Keyboard: true }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('enumeration failed');
+  expect(screen.getByRole('checkbox', { name: 'Synth' })).toBeInTheDocument();
+  bridge.app.ReadOutputPorts.mockResolvedValue([]);
+  fireEvent.click(screen.getByRole('button', { name: 'Retry MIDI routing' }));
+  expect(await screen.findByText('No output destinations available')).toBeInTheDocument();
+  expect(screen.queryByRole('checkbox', { name: 'Synth' })).not.toBeInTheDocument();
+});
+
+it('does not resurrect a deleted profile from a stale library retry', async () => {
+  localStorage.setItem('midiscout-app-mode', JSON.stringify('emulate'));
+  bridge.app.ReadProfileLibrary.mockResolvedValue({ profiles: [{ id: 'p1', name: 'Saved Keyboard', controls: [] }], warnings: ['bad.json: invalid profile JSON'] });
+  render(<App />);
+  await screen.findByText('Saved Keyboard');
+  let resolve!: (library: unknown) => void;
+  bridge.app.ReadProfileLibrary.mockImplementationOnce(() => new Promise((done) => { resolve = done; }));
+  fireEvent.click(screen.getByRole('button', { name: 'Retry profile library' }));
+  fireEvent.click(screen.getByTitle('Delete profile'));
+  bridge.app.ReadProfileLibrary.mockResolvedValue({ profiles: [], warnings: [] });
+  fireEvent.click(screen.getByRole('button', { name: 'Delete saved profile' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  await act(async () => resolve({ profiles: [{ id: 'p1', name: 'Saved Keyboard', controls: [] }], warnings: [] }));
+  expect(screen.queryByText('Saved Keyboard')).not.toBeInTheDocument();
+  expect(screen.getByText('No profiles saved yet')).toBeInTheDocument();
+});
+
+it('treats successful profile save followed by refresh failure as read-only recovery', async () => {
+  const initial = { initialized: true, available: true, error: '', recordingError: '', recordingSession: 0, capturing: true, recording: false, revision: 0 };
+  bridge.app.BeginRecordingProfile.mockResolvedValue({ ...initial, recording: true, recordingSession: 1, revision: 1 });
+  const control = { id: 'cc1', name: 'Mod wheel', controlType: 'CC', channel: 1, number: 1, minValue: 0, maxValue: 127, defaultValue: 0 };
+  bridge.app.StopRecordingSession.mockResolvedValue([control]);
+  render(<App />);
+  await screen.findByText('Capturing');
+  fireEvent.click(screen.getByTitle('Record a device profile'));
+  fireEvent.click(await screen.findByRole('button', { name: 'Start Recording' }));
+  await screen.findByRole('button', { name: 'Done Recording' });
+  act(() => bridge.emit('recording_control_added', [control], 1));
+  fireEvent.click(screen.getByRole('button', { name: 'Done Recording' }));
+  fireEvent.change(await screen.findByPlaceholderText('e.g. My MIDI Controller'), { target: { value: 'My keyboard' } });
+  bridge.app.ReadProfileLibrary.mockRejectedValueOnce(new Error('refresh denied'));
+  fireEvent.click(screen.getByRole('button', { name: 'Save Profile' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  expect(screen.getByRole('alert')).toHaveTextContent(/Profile saved.*refresh denied/);
+  bridge.app.ReadProfileLibrary.mockResolvedValue({ profiles: [{ id: 'saved', name: 'My keyboard', controls: [control] }], warnings: [] });
+  fireEvent.click(screen.getByRole('button', { name: 'Retry profile library' }));
+  await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+  expect(bridge.app.SaveProfile).toHaveBeenCalledOnce();
+});
+
+it('makes device discovery failure visible and retries without erasing live topology', async () => {
+  bridge.app.GetDevices.mockRejectedValueOnce(new Error('input enumeration denied'));
+  render(<App />);
+  expect(await screen.findByText(/input enumeration denied/)).toBeInTheDocument();
+  let resolve!: (devices: unknown[]) => void;
+  bridge.app.GetDevices.mockImplementationOnce(() => new Promise((done) => { resolve = done; }));
+  fireEvent.click(screen.getByRole('button', { name: 'Retry input devices' }));
+  act(() => bridge.emit('connected_devices', { 'Live Keyboard': true }));
+  await act(async () => resolve([]));
+  expect(screen.getByText('Live Keyboard')).toBeInTheDocument();
+  expect(screen.queryByText(/input enumeration denied/)).not.toBeInTheDocument();
+});
+
+it.each([
+  ['Act as destination for other programs', 'EnableVirtualDestination', 'virtual_enabled'],
+  ['Act as MIDI source for other programs', 'EnableVirtualOutput', 'virtual_output_enabled'],
+] as const)('preserves latest %s acknowledgement over an older mutation response', async (name, method, event) => {
+  let resolve!: () => void;
+  bridge.app[method].mockImplementationOnce(() => new Promise<void>((done) => { resolve = done; }));
+  render(<App />);
+  const target = await screen.findByRole('checkbox', { name });
+  await waitFor(() => expect(target).toBeEnabled());
+  fireEvent.click(target);
+  expect(target).toBeDisabled();
+  act(() => { bridge.emit(event, true); bridge.emit(event, false); });
+  expect(target).not.toBeChecked();
+  await act(async () => resolve());
+  expect(target).not.toBeChecked();
+  expect(screen.getByText(/showing latest acknowledged state/)).toBeInTheDocument();
+});
+
+it('preserves a later spy-stopped acknowledgement over an older enable response', async () => {
+  bridge.app.ReadOutputPorts.mockResolvedValue(['Synth']);
+  let resolve!: () => void;
+  bridge.app.SpyOnOutput.mockImplementationOnce(() => new Promise<void>((done) => { resolve = done; }));
+  render(<App />);
+  const target = await screen.findByRole('checkbox', { name: 'Synth' });
+  await waitFor(() => expect(target).toBeEnabled());
+  fireEvent.click(target);
+  act(() => { bridge.emit('spy_started', 'Synth'); bridge.emit('spy_stopped', 'Synth'); });
+  expect(target).not.toBeChecked();
+  await act(async () => resolve());
+  expect(target).not.toBeChecked();
+  expect(screen.getByText(/showing latest acknowledged state/)).toBeInTheDocument();
+});
+
+it.each([
+  ['Act as destination for other programs', 'EnableVirtualDestination'],
+  ['Act as MIDI source for other programs', 'EnableVirtualOutput'],
+] as const)('retries %s with no-event success fallback', async (name, method) => {
+  bridge.app[method].mockRejectedValueOnce(new Error('port busy'));
+  render(<App />);
+  const target = await screen.findByRole('checkbox', { name });
+  await waitFor(() => expect(target).toBeEnabled());
+  fireEvent.click(target);
+  expect(await screen.findByRole('alert')).toHaveTextContent('port busy');
+  expect(target).not.toBeChecked();
+  fireEvent.click(screen.getByRole('button', { name: 'Retry routing action' }));
+  await waitFor(() => expect(target).toBeChecked());
+  expect(bridge.app[method]).toHaveBeenCalledTimes(2);
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+});
+
+it.each([
+  ['Act as destination for other programs', 'DisableVirtualDestination', 'virtual_enabled', 'IsVirtualDestinationEnabled'],
+  ['Act as MIDI source for other programs', 'DisableVirtualOutput', 'virtual_output_enabled', 'IsVirtualOutputEnabled'],
+] as const)('preserves a newer enabled acknowledgement during pending %s disable', async (name, method, event, read) => {
+  bridge.app[read].mockResolvedValue(true);
+  let resolve!: () => void;
+  bridge.app[method].mockImplementationOnce(() => new Promise<void>((done) => { resolve = done; }));
+  render(<App />);
+  const target = await screen.findByRole('checkbox', { name });
+  await waitFor(() => expect(target).toBeChecked());
+  fireEvent.click(target);
+  act(() => { bridge.emit(event, false); bridge.emit(event, true); });
+  await act(async () => resolve());
+  expect(target).toBeChecked();
+  expect(screen.getByText(/showing latest acknowledged state/)).toBeInTheDocument();
+});
+
+it('preserves a restarted spy during pending disable and scopes enable acknowledgements to the requested port', async () => {
+  bridge.app.ReadOutputPorts.mockResolvedValue(['Synth', 'Other']);
+  bridge.app.GetSpyingOutputs.mockResolvedValue(['Synth']);
+  let resolve!: () => void;
+  bridge.app.UnspyOutput.mockImplementationOnce(() => new Promise<void>((done) => { resolve = done; }));
+  render(<App />);
+  const synth = await screen.findByRole('checkbox', { name: 'Synth' });
+  await waitFor(() => expect(synth).toBeChecked());
+  fireEvent.click(synth);
+  act(() => { bridge.emit('spy_stopped', 'Synth'); bridge.emit('spy_started', 'Synth'); });
+  await act(async () => resolve());
+  expect(synth).toBeChecked();
+
+  bridge.app.SpyOnOutput.mockImplementationOnce(() => new Promise<void>((done) => { resolve = done; }));
+  const other = screen.getByRole('checkbox', { name: 'Other' });
+  fireEvent.click(other);
+  act(() => bridge.emit('spy_stopped', 'Synth'));
+  await act(async () => resolve());
+  expect(synth).not.toBeChecked();
+  expect(other).toBeChecked();
 });

@@ -1,4 +1,5 @@
 import { useCallback, useState, useEffect, useRef } from 'react';
+import { ExportScope, RetainedExportScope } from '../utils/exportScope';
 import TrashFill from './icons/TrashFill';
 import Export from './icons/Export';
 import ChevronDown from './icons/ChevronDown';
@@ -13,8 +14,10 @@ interface IToolbarProps {
   onTogglePlay?: (isPlaying: boolean) => void;
   onClearMessages?: () => void;
   onDeleteSelected?: () => void;
-  onExportJSON?: () => void;
-  onExportCSV?: () => void;
+  onExportJSON?: (scope: ExportScope) => void;
+  onExportCSV?: (scope: ExportScope) => void;
+  exportScopes?: Record<ExportScope, RetainedExportScope>;
+  exportPending?: boolean;
   hasSelection?: boolean;
   selectionCount?: number;
   connectedDevices?: number;
@@ -185,6 +188,8 @@ const Toolbar: React.FunctionComponent<IToolbarProps> = ({
   onDeleteSelected,
   onExportJSON,
   onExportCSV,
+  exportScopes,
+  exportPending = false,
   hasSelection,
   selectionCount,
   connectedDevices = 0,
@@ -197,6 +202,8 @@ const Toolbar: React.FunctionComponent<IToolbarProps> = ({
   onAppModeChange,
   onRecordProfile,
 }) => {
+  const [exportScope, setExportScope] = useState<ExportScope>('all');
+  const scope = exportScopes?.[exportScope];
   const [showExportMenu, setShowExportMenu] = useState(false);
   const exportMenuRef = useRef<HTMLDivElement>(null);
 
@@ -208,11 +215,11 @@ const Toolbar: React.FunctionComponent<IToolbarProps> = ({
   const handleExport = useCallback((format: 'json' | 'csv') => {
     setShowExportMenu(false);
     if (format === 'json') {
-      onExportJSON?.();
+      onExportJSON?.(exportScope);
     } else {
-      onExportCSV?.();
+      onExportCSV?.(exportScope);
     }
-  }, [onExportJSON, onExportCSV]);
+  }, [onExportJSON, onExportCSV, exportScope]);
 
   // Close dropdown when clicking outside
   useEffect(() => {
@@ -344,22 +351,37 @@ const Toolbar: React.FunctionComponent<IToolbarProps> = ({
             className={`toolbar-btn flex items-center gap-1 ${messageCount === 0 ? 'opacity-50 cursor-not-allowed' : ''}`}
             onClick={() => messageCount > 0 && setShowExportMenu(!showExportMenu)}
             title={messageCount === 0 ? 'No messages to export' : 'Export messages'}
-            disabled={messageCount === 0}
+            disabled={messageCount === 0 || exportPending || appMode !== 'monitor'}
+            aria-expanded={showExportMenu}
           >
             <Export />
             <ChevronDown />
           </button>
           {showExportMenu && (
-            <div className="absolute top-full right-0 mt-1 bg-base-200 border border-subtle rounded-md shadow-lg z-50 min-w-[140px]">
+            <div className="absolute top-full right-0 mt-1 bg-base-200 border border-subtle rounded-md shadow-lg z-50 min-w-[240px]" onKeyDown={(event) => { if (event.key === 'Escape') setShowExportMenu(false); }}>
+              <label className="block p-3 text-sm">Export scope
+                <select aria-label="Export scope" className="select select-sm w-full" value={exportScope} onChange={(event) => setExportScope(event.target.value as ExportScope)}>
+                  <option value="all">All retained messages</option>
+                  <option value="filtered">Filtered retained messages</option>
+                  <option value="selected">Selected retained messages</option>
+                </select>
+              </label>
+              {scope && <div className="px-3 text-sm" role="status">
+                {scope.groupCount !== undefined && `${scope.groupCount} group${scope.groupCount === 1 ? '' : 's'} / `}
+                {scope.ids.length} retained message{scope.ids.length === 1 ? '' : 's'}
+                {scope.incomplete && <p>Incomplete history: only retained group members will be exported.</p>}
+              </div>}
               <button
                 className="w-full px-3 py-2 text-left text-sm hover:bg-subtle transition-colors"
-                onMouseDown={() => handleExport('json')}
+                disabled={scope?.ids.length === 0 || exportPending}
+                onClick={() => handleExport('json')}
               >
                 Export as JSON
               </button>
               <button
                 className="w-full px-3 py-2 text-left text-sm hover:bg-subtle transition-colors"
-                onMouseDown={() => handleExport('csv')}
+                disabled={scope?.ids.length === 0 || exportPending}
+                onClick={() => handleExport('csv')}
               >
                 Export as CSV
               </button>

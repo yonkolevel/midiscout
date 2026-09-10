@@ -4,7 +4,7 @@ import {
   GetCaptureState,
   RetryCaptureStartup,
   SetCapture,
-  ListProfiles,
+  ReadProfileLibrary,
   SaveProfile,
   DeleteProfile,
   BeginRecordingProfile,
@@ -65,31 +65,50 @@ export function useProfiles() {
   }, [acknowledgeCapture]);
   const [recordingControls, setRecordingControls] = useState<ProfileControl[]>([]);
 
-  const loadProfiles = useCallback(async () => {
+  const [libraryStatus, setLibraryStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [libraryError, setLibraryError] = useState('');
+  const [libraryWarnings, setLibraryWarnings] = useState<string[]>([]);
+  const [profileOperation, setProfileOperation] = useState('');
+  const libraryRevision = useRef(0);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; libraryRevision.current++; };
+  }, []);
+
+  const loadProfiles = useCallback(async (completedOperation = '') => {
+    const revision = ++libraryRevision.current;
+    setLibraryStatus('loading');
+    setLibraryError('');
     try {
-      const list = await ListProfiles();
-      setProfiles((list || []).map(toProfile));
+      const library = await ReadProfileLibrary();
+      if (!mounted.current || revision !== libraryRevision.current) return;
+      setProfiles((library.profiles || []).map(toProfile));
+      setLibraryWarnings(library.warnings || []);
+      setLibraryStatus('ready');
     } catch (error) {
-      console.error('Failed to load profiles:', error);
+      if (!mounted.current || revision !== libraryRevision.current) return;
+      setLibraryStatus('error');
+      setLibraryError(`${completedOperation ? completedOperation + '. ' : ''}Failed to read profile library: ${String(error)}. Previously loaded profiles may be stale.`);
     }
   }, []);
 
   const saveProfile = useCallback(async (profile: Profile) => {
     await SaveProfile(profile as any);
-    await loadProfiles();
+    if (!mounted.current) return;
+    setProfileOperation('Profile saved');
+    // The new read invalidates older hydration only after the mutation succeeds.
+    await loadProfiles('Profile saved'); // Refresh failure is not a failed save.
   }, [loadProfiles]);
 
   const deleteProfile = useCallback(async (id: string) => {
-    try {
-      await DeleteProfile(id);
-      if (selectedProfileId === id) {
-        setSelectedProfileId(null);
-      }
-      await loadProfiles();
-    } catch (error) {
-      console.error('Failed to delete profile:', error);
-    }
-  }, [selectedProfileId, loadProfiles]);
+    await DeleteProfile(id); // Preserve the confirmation/target on mutation failure.
+    if (!mounted.current) return;
+    setSelectedProfileId((selected) => selected === id ? null : selected);
+    setProfiles((previous) => previous.filter((profile) => profile.id !== id));
+    setProfileOperation('Profile deleted');
+    await loadProfiles('Profile deleted');
+  }, [loadProfiles]);
 
   const startRecording = useCallback(async (deviceId: string) => {
     setRecordingControls([]);
@@ -129,6 +148,7 @@ export function useProfiles() {
 
   return {
     profiles,
+    libraryStatus, libraryError, libraryWarnings, profileOperation,
     selectedProfileId,
     selectedProfile,
     isRecording: captureState?.recording ?? false,

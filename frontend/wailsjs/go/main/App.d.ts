@@ -19,6 +19,8 @@ export function ExportMessagesCSV():Promise<string>;
 
 export function ExportMessagesJSON():Promise<string>;
 
+export function ExportMessagesScoped(arg1:string,arg2:Array<number>):Promise<string>;
+
 export function GetCaptureState():Promise<main.CaptureState>;
 
 export function GetDevices():Promise<Array<devices.MIDIDevice>>;
@@ -40,6 +42,10 @@ export function IsVirtualDestinationEnabled():Promise<boolean>;
 export function IsVirtualOutputEnabled():Promise<boolean>;
 
 export function ListProfiles():Promise<Array<devices.Profile>>;
+
+export function ReadOutputPorts():Promise<Array<string>>;
+
+export function ReadProfileLibrary():Promise<devices.ProfileLibrary>;
 
 export function RetryCaptureStartup():Promise<main.CaptureState>;
 

@@ -24,41 +24,60 @@ func NewProfileStore(dir string) *ProfileStore {
 	return &ProfileStore{dir: dir}
 }
 
-// ListProfiles reads all valid profile JSON files from the store directory.
-// Corrupt files are silently skipped.
+// ProfileLibrary distinguishes a partial read from an ordinary empty library.
+// Warnings contain filenames and reasons only, never profile contents.
+type ProfileLibrary struct {
+	Profiles []Profile `json:"profiles"`
+	Warnings []string  `json:"warnings"`
+}
+
+// ListProfiles preserves skip-corrupt-files and the legacy CLI JSON shape:
+// nil for an existing empty directory/read error, [] for a missing directory.
 func (s *ProfileStore) ListProfiles() ([]Profile, error) {
+	library, err := s.readProfileLibrary()
+	return library.Profiles, err
+}
+
+// ReadProfileLibrary returns usable profiles alongside local per-file diagnostics.
+func (s *ProfileStore) ReadProfileLibrary() (ProfileLibrary, error) {
+	library, err := s.readProfileLibrary()
+	if library.Profiles == nil {
+		library.Profiles = []Profile{}
+	}
+	return library, err
+}
+
+func (s *ProfileStore) readProfileLibrary() (ProfileLibrary, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-
+	library := ProfileLibrary{Warnings: []string{}}
 	entries, err := os.ReadDir(s.dir)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return []Profile{}, nil
+			library.Profiles = []Profile{}
+			return library, nil
 		}
-		return nil, fmt.Errorf("reading profile directory: %w", err)
+		return library, fmt.Errorf("reading profile directory: %w", err)
 	}
-
-	var profiles []Profile
 	for _, entry := range entries {
 		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".json") {
 			continue
 		}
 		data, err := os.ReadFile(filepath.Join(s.dir, entry.Name()))
 		if err != nil {
+			library.Warnings = append(library.Warnings, fmt.Sprintf("%s: unable to read file (%v)", entry.Name(), err))
 			continue
 		}
 		var p Profile
 		if err := json.Unmarshal(data, &p); err != nil {
-			continue // skip corrupt
+			// Decoder errors can quote content; expose only a safe diagnostic category.
+			library.Warnings = append(library.Warnings, entry.Name()+": invalid profile JSON")
+			continue
 		}
-		profiles = append(profiles, p)
+		library.Profiles = append(library.Profiles, p)
 	}
-
-	sort.SliceStable(profiles, func(i, j int) bool {
-		return profiles[i].UpdatedAt.After(profiles[j].UpdatedAt)
-	})
-
-	return profiles, nil
+	sort.SliceStable(library.Profiles, func(i, j int) bool { return library.Profiles[i].UpdatedAt.After(library.Profiles[j].UpdatedAt) })
+	return library, nil
 }
 
 // GetProfile reads a single profile by ID.

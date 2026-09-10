@@ -34,6 +34,10 @@ export function ExportMessagesJSON() {
   return window['go']['main']['App']['ExportMessagesJSON']();
 }
 
+export function ExportMessagesScoped(arg1, arg2) {
+  return window['go']['main']['App']['ExportMessagesScoped'](arg1, arg2);
+}
+
 export function GetCaptureState() {
   return window['go']['main']['App']['GetCaptureState']();
 }
@@ -76,6 +80,14 @@ export function IsVirtualOutputEnabled() {
 
 export function ListProfiles() {
   return window['go']['main']['App']['ListProfiles']();
+}
+
+export function ReadOutputPorts() {
+  return window['go']['main']['App']['ReadOutputPorts']();
+}
+
+export function ReadProfileLibrary() {
+  return window['go']['main']['App']['ReadProfileLibrary']();
 }
 
 export function RetryCaptureStartup() {

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { GetCaptureState, ListProfiles, SaveProfile, BeginRecordingProfile, StopRecordingSession } from '../../../wailsjs/go/main/App';
+import { GetCaptureState, ReadProfileLibrary, SaveProfile, BeginRecordingProfile, StopRecordingSession } from '../../../wailsjs/go/main/App';
 import { main } from '../../../wailsjs/go/models';
 import { EventsOn } from '../../../wailsjs/runtime';
 import { useProfiles } from '../../hooks/useProfiles';
@@ -10,7 +10,7 @@ import RecordProfileModal from './RecordProfileModal';
 
 vi.mock('../../../wailsjs/go/main/App', () => ({
   GetCaptureState: vi.fn(), RetryCaptureStartup: vi.fn(), SetCapture: vi.fn(),
-  ListProfiles: vi.fn(), SaveProfile: vi.fn(), DeleteProfile: vi.fn(),
+  ReadProfileLibrary: vi.fn(), SaveProfile: vi.fn(), DeleteProfile: vi.fn(),
   BeginRecordingProfile: vi.fn(), StopRecordingSession: vi.fn(),
 }));
 vi.mock('../../../wailsjs/runtime', () => ({ EventsOn: vi.fn() }));
@@ -61,7 +61,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   vi.mocked(EventsOn).mockReturnValue(() => {});
   HTMLDialogElement.prototype.showModal = function () { this.open = true; };
-  vi.mocked(ListProfiles).mockResolvedValue([]);
+  vi.mocked(ReadProfileLibrary).mockResolvedValue({ profiles: [], warnings: [] } as any);
   const initial = { initialized: true, available: true, error: '', recordingError: '', recordingSession: 0, capturing: true, recording: false, revision: 0 };
   vi.mocked(GetCaptureState).mockResolvedValue(new main.CaptureState(initial));
   vi.mocked(BeginRecordingProfile).mockImplementation(async () => {
@@ -127,7 +127,7 @@ describe('profile recording', () => {
     expect(SaveProfile).toHaveBeenLastCalledWith(expect.objectContaining({
       name: 'My controller', controls: [control],
     }));
-    await waitFor(() => expect(ListProfiles).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(ReadProfileLibrary).toHaveBeenCalledTimes(2));
   });
 });
 

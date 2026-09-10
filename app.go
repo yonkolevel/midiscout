@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/csv"
 	"encoding/json"
@@ -18,6 +19,8 @@ import (
 
 // App struct
 type App struct {
+	saveExportDialog        func(context.Context, wailsRuntime.SaveDialogOptions) (string, error)
+	writeExportFile         func(string, []byte, os.FileMode) error
 	ctx                     context.Context
 	scout                   *devices.Scout
 	emitter                 *WailsEventEmitter
@@ -139,128 +142,107 @@ func (a *App) GetDevices() []*devices.MIDIDevice {
 	return scout.GetConnectedDevices()
 }
 
-// ExportMessagesJSON exports all messages to a JSON file
+// ExportMessagesJSON preserves the all-retained binding for existing callers.
 func (a *App) ExportMessagesJSON() (string, error) {
-	messages := a.scout.DataStore.GetAllMessages()
-
-	if len(messages) == 0 {
-		return "", fmt.Errorf("no messages to export")
-	}
-
-	// Generate default filename with timestamp
-	defaultFilename := fmt.Sprintf("midi-messages-%s.json", time.Now().Format("2006-01-02-150405"))
-
-	filepath, err := wailsRuntime.SaveFileDialog(a.ctx, wailsRuntime.SaveDialogOptions{
-		DefaultFilename: defaultFilename,
-		Title:           "Export MIDI Messages as JSON",
-		Filters: []wailsRuntime.FileFilter{
-			{DisplayName: "JSON Files", Pattern: "*.json"},
-		},
-	})
-
-	if err != nil {
-		return "", err
-	}
-
-	if filepath == "" {
-		return "", nil // User cancelled
-	}
-
-	// Create export structure with metadata
-	export := struct {
-		ExportedAt string                `json:"exportedAt"`
-		Count      int                   `json:"count"`
-		Messages   []devices.MIDIMessage `json:"messages"`
-	}{
-		ExportedAt: time.Now().Format(time.RFC3339),
-		Count:      len(messages),
-		Messages:   messages,
-	}
-
-	jsonData, err := json.MarshalIndent(export, "", "  ")
-	if err != nil {
-		return "", err
-	}
-
-	err = os.WriteFile(filepath, jsonData, 0644)
-	if err != nil {
-		return "", err
-	}
-
-	return filepath, nil
+	return a.exportMessages("json", nil, false)
 }
 
-// ExportMessagesCSV exports all messages to a CSV file
+// ExportMessagesCSV preserves the all-retained binding for existing callers.
 func (a *App) ExportMessagesCSV() (string, error) {
-	messages := a.scout.DataStore.GetAllMessages()
+	return a.exportMessages("csv", nil, false)
+}
 
+// ExportMessagesScoped resolves explicit retained IDs before opening the native
+// dialog. An empty or stale scope never falls back to all captured messages.
+func (a *App) ExportMessagesScoped(format string, ids []int) (string, error) {
+	return a.exportMessages(format, ids, true)
+}
+
+func (a *App) exportMessages(format string, ids []int, scoped bool) (string, error) {
+	if format != "json" && format != "csv" {
+		return "", fmt.Errorf("unsupported export format: %s", format)
+	}
+	a.recorderMu.Lock()
+	scout := a.scout
+	a.recorderMu.Unlock()
+	if scout == nil {
+		return "", fmt.Errorf("capture is initializing")
+	}
+	messages := scout.DataStore.GetAllMessages()
+	if scoped {
+		requested := make(map[int]bool, len(ids))
+		for _, id := range ids {
+			requested[id] = true
+		}
+		selected := make([]devices.MIDIMessage, 0, len(requested))
+		for _, message := range messages {
+			if requested[message.ID] {
+				selected = append(selected, message)
+				delete(requested, message.ID)
+			}
+		}
+		if len(requested) > 0 {
+			return "", fmt.Errorf("export scope changed: %d requested messages are no longer retained; choose a fresh export scope", len(requested))
+		}
+		messages = selected
+	}
 	if len(messages) == 0 {
 		return "", fmt.Errorf("no messages to export")
 	}
-
-	// Generate default filename with timestamp
-	defaultFilename := fmt.Sprintf("midi-messages-%s.csv", time.Now().Format("2006-01-02-150405"))
-
-	filepath, err := wailsRuntime.SaveFileDialog(a.ctx, wailsRuntime.SaveDialogOptions{
-		DefaultFilename: defaultFilename,
-		Title:           "Export MIDI Messages as CSV",
-		Filters: []wailsRuntime.FileFilter{
-			{DisplayName: "CSV Files", Pattern: "*.csv"},
-		},
-	})
-
-	if err != nil {
-		return "", err
-	}
-
-	if filepath == "" {
-		return "", nil // User cancelled
-	}
-
-	file, err := os.Create(filepath)
-	if err != nil {
-		return "", err
-	}
-	defer file.Close()
-
-	writer := csv.NewWriter(file)
-	defer writer.Flush()
-
-	// Write header
-	header := []string{"ID", "Type", "Channel", "Note", "Velocity", "Value", "DeviceID", "Timestamp", "Data"}
-	if err := writer.Write(header); err != nil {
-		return "", err
-	}
-
-	// Write messages
-	for _, msg := range messages {
-		dataStr := ""
-		if msg.Data != nil {
-			for i, b := range msg.Data {
-				if i > 0 {
-					dataStr += " "
-				}
-				dataStr += fmt.Sprintf("%02X", b)
-			}
-		}
-
-		record := []string{
-			strconv.Itoa(msg.ID),
-			msg.Type,
-			strconv.Itoa(msg.Channel),
-			strconv.Itoa(msg.Note),
-			strconv.Itoa(msg.Velocity),
-			strconv.Itoa(msg.Value),
-			msg.DeviceID,
-			strconv.Itoa(int(msg.Timestamp)),
-			dataStr,
-		}
-		if err := writer.Write(record); err != nil {
+	// Encode before the dialog, so both metadata and payload are one immutable snapshot.
+	var data []byte
+	if format == "json" {
+		export := struct {
+			ExportedAt string                `json:"exportedAt"`
+			Count      int                   `json:"count"`
+			Messages   []devices.MIDIMessage `json:"messages"`
+		}{time.Now().Format(time.RFC3339), len(messages), messages}
+		var err error
+		data, err = json.MarshalIndent(export, "", "  ")
+		if err != nil {
 			return "", err
 		}
+	} else {
+		var buffer bytes.Buffer
+		writer := csv.NewWriter(&buffer)
+		if err := writer.Write([]string{"ID", "Type", "Channel", "Note", "Velocity", "Value", "DeviceID", "Timestamp", "Data"}); err != nil {
+			return "", err
+		}
+		for _, msg := range messages {
+			values := make([]string, len(msg.Data))
+			for i, b := range msg.Data {
+				values[i] = fmt.Sprintf("%02X", b)
+			}
+			if err := writer.Write([]string{strconv.Itoa(msg.ID), msg.Type, strconv.Itoa(msg.Channel), strconv.Itoa(msg.Note), strconv.Itoa(msg.Velocity), strconv.Itoa(msg.Value), msg.DeviceID, strconv.FormatInt(int64(msg.Timestamp), 10), strings.Join(values, " ")}); err != nil {
+				return "", err
+			}
+		}
+		writer.Flush()
+		if err := writer.Error(); err != nil {
+			return "", err
+		}
+		data = buffer.Bytes()
 	}
-
-	return filepath, nil
+	dialog := a.saveExportDialog
+	if dialog == nil {
+		dialog = wailsRuntime.SaveFileDialog
+	}
+	path, err := dialog(a.ctx, wailsRuntime.SaveDialogOptions{
+		DefaultFilename: fmt.Sprintf("midi-messages-%s.%s", time.Now().Format("2006-01-02-150405"), format),
+		Title:           "Export MIDI Messages as " + strings.ToUpper(format),
+		Filters:         []wailsRuntime.FileFilter{{DisplayName: strings.ToUpper(format) + " Files", Pattern: "*." + format}},
+	})
+	if err != nil || path == "" {
+		return "", err
+	}
+	write := a.writeExportFile
+	if write == nil {
+		write = os.WriteFile
+	}
+	if err := write(path, data, 0644); err != nil {
+		return "", err
+	}
+	return path, nil
 }
 
 // EnableVirtualDestination creates a virtual MIDI port that other apps can send to
@@ -350,6 +332,15 @@ func (a *App) GetOutputPorts() []string {
 	return scout.GetOutputPorts()
 }
 
+// ReadOutputPorts is the error-reporting GUI counterpart of GetOutputPorts.
+func (a *App) ReadOutputPorts() ([]string, error) {
+	scout := a.readyScout()
+	if scout == nil {
+		return nil, fmt.Errorf("MIDI routing is unavailable; retry capture initialization")
+	}
+	return scout.ReadOutputPorts()
+}
+
 // SpyOnOutput starts monitoring MIDI sent to an output port
 func (a *App) SpyOnOutput(outputName string) error {
 	return a.scout.SpyOnOutput(outputName)
@@ -378,6 +369,17 @@ func (a *App) ListProfiles() ([]devices.Profile, error) {
 		return nil, fmt.Errorf("profiles are initializing")
 	}
 	return store.ListProfiles()
+}
+
+// ReadProfileLibrary does not depend on MIDI startup succeeding.
+func (a *App) ReadProfileLibrary() (devices.ProfileLibrary, error) {
+	a.recorderMu.Lock()
+	store := a.profileStore
+	a.recorderMu.Unlock()
+	if store == nil {
+		return devices.ProfileLibrary{}, fmt.Errorf("profiles are initializing")
+	}
+	return store.ReadProfileLibrary()
 }
 
 // GetProfile returns a single profile by ID

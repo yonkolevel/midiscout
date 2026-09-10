@@ -2,10 +2,16 @@ package main
 
 import (
 	"context"
+	"encoding/csv"
+	"encoding/json"
 	"errors"
 	"fmt"
+	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
 	"gitlab.com/gomidi/midi/v2/drivers"
+	"os"
+	"path/filepath"
 	"reflect"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -440,6 +446,8 @@ func (p *appRecordingOutput) Open() error       { p.open = true; return nil }
 func (p *appRecordingOutput) Close() error      { p.open = false; return nil }
 func (p *appRecordingOutput) Send([]byte) error { return nil } // Synthetic sink only.
 func (d *appRecordingDriver) Outs() ([]drivers.Out, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
 	outs, err := d.appTopologyDriver.Outs()
 	if d.spyOutput != nil {
 		outs = append(outs, d.spyOutput)
@@ -680,5 +688,203 @@ func TestAppMountReadsAcrossServicePublicationAndPendingStartup(t *testing.T) {
 	defer app.shutdown(context.Background())
 	if !app.GetCaptureState().Initialized || !reflect.DeepEqual(app.GetOutputPorts(), []string{"Ready output"}) {
 		t.Fatal("early guarded reads became permanent empty routing")
+	}
+}
+
+func TestAppExportSnapshotsRequestedIDsBeforeDialog(t *testing.T) {
+	for _, format := range []string{"json", "csv"} {
+		t.Run(format, func(t *testing.T) {
+			app := NewApp()
+			app.scout = devices.NewScout(nil)
+			for id := 1; id <= 3; id++ {
+				app.scout.DataStore.AddMessage(devices.MIDIMessage{ID: id, Type: "NoteOn"})
+			}
+			path := filepath.Join(t.TempDir(), "capture."+format)
+			app.saveExportDialog = func(context.Context, wailsRuntime.SaveDialogOptions) (string, error) {
+				app.scout.DataStore.ClearAllMessages()
+				app.scout.DataStore.AddMessage(devices.MIDIMessage{ID: 4})
+				return path, nil
+			}
+			got, err := app.ExportMessagesScoped(format, []int{1, 3, 1})
+			if err != nil || got != path {
+				t.Fatalf("export: %q, %v", got, err)
+			}
+			data, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if format == "json" {
+				var capture struct {
+					Count    int
+					Messages []devices.MIDIMessage
+				}
+				if err := json.Unmarshal(data, &capture); err != nil {
+					t.Fatal(err)
+				}
+				if capture.Count != 2 || len(capture.Messages) != 2 || capture.Messages[0].ID != 1 || capture.Messages[1].ID != 3 {
+					t.Fatalf("wrong snapshot: %s", data)
+				}
+			} else {
+				rows, err := csv.NewReader(strings.NewReader(string(data))).ReadAll()
+				if err != nil || len(rows) != 3 || rows[1][0] != "1" || rows[2][0] != "3" {
+					t.Fatalf("wrong snapshot: %s, %v", data, err)
+				}
+			}
+		})
+	}
+}
+
+func TestAppExportScopeMismatchEmptyCancelAndFileFailure(t *testing.T) {
+	for _, format := range []string{"json", "csv"} {
+		t.Run(format, func(t *testing.T) {
+			app := NewApp()
+			app.scout = devices.NewScout(nil)
+			app.scout.DataStore.AddMessage(devices.MIDIMessage{ID: 2})
+			dialogs := 0
+			app.saveExportDialog = func(context.Context, wailsRuntime.SaveDialogOptions) (string, error) { dialogs++; return "", nil }
+			for _, ids := range [][]int{nil, {}, {1, 2}} {
+				path, err := app.ExportMessagesScoped(format, ids)
+				if path != "" || err == nil || dialogs != 0 {
+					t.Fatalf("invalid scope opened dialog or succeeded: %q %v", path, err)
+				}
+				if len(ids) > 0 && !strings.Contains(err.Error(), "choose a fresh export scope") {
+					t.Fatal(err)
+				}
+			}
+			app.writeExportFile = func(string, []byte, os.FileMode) error { t.Fatal("cancel wrote a file"); return nil }
+			if path, err := app.ExportMessagesScoped(format, []int{2}); path != "" || err != nil {
+				t.Fatalf("cancel: %q %v", path, err)
+			}
+			app.writeExportFile = nil
+			path := filepath.Join(t.TempDir(), "missing-directory", "capture."+format)
+			app.saveExportDialog = func(context.Context, wailsRuntime.SaveDialogOptions) (string, error) { return path, nil }
+			if got, err := app.ExportMessagesScoped(format, []int{2}); got != "" || err == nil {
+				t.Fatalf("file failure: %q %v", got, err)
+			}
+			if err := os.Mkdir(filepath.Dir(path), 0700); err != nil {
+				t.Fatal(err)
+			}
+			if got, err := app.ExportMessagesScoped(format, []int{2}); got != path || err != nil {
+				t.Fatalf("retry: %q %v", got, err)
+			}
+			app.saveExportDialog = func(context.Context, wailsRuntime.SaveDialogOptions) (string, error) {
+				return "", errors.New("native failure")
+			}
+			if _, err := app.ExportMessagesScoped(format, []int{2}); err == nil || err.Error() != "native failure" {
+				t.Fatalf("dialog failure: %v", err)
+			}
+		})
+	}
+}
+
+func TestAppLegacyExportAllSnapshot(t *testing.T) {
+	for _, format := range []string{"json", "csv"} {
+		t.Run(format, func(t *testing.T) {
+			app := NewApp()
+			app.scout = devices.NewScout(nil)
+			app.scout.DataStore.AddMessage(devices.MIDIMessage{ID: 1})
+			app.saveExportDialog = func(context.Context, wailsRuntime.SaveDialogOptions) (string, error) {
+				app.scout.DataStore.AddMessage(devices.MIDIMessage{ID: 2})
+				return "capture", nil
+			}
+			app.writeExportFile = func(_ string, data []byte, _ os.FileMode) error {
+				if format == "json" && (!strings.Contains(string(data), `"count": 1`) || strings.Contains(string(data), `"ID": 2`)) {
+					t.Fatalf("wrong snapshot: %s", data)
+				}
+				if format == "csv" && strings.Count(string(data), "\n") != 2 {
+					t.Fatalf("wrong snapshot: %s", data)
+				}
+				return errors.New("write denied")
+			}
+			export := app.ExportMessagesJSON
+			if format == "csv" {
+				export = app.ExportMessagesCSV
+			}
+			if path, err := export(); path != "" || err == nil || err.Error() != "write denied" {
+				t.Fatalf("write error swallowed: %q %v", path, err)
+			}
+		})
+	}
+}
+
+func TestAppProfileLibraryReportsPartialFailureWithoutLosingValidProfiles(t *testing.T) {
+	app := NewApp()
+	if _, err := app.ReadProfileLibrary(); err == nil {
+		t.Fatal("initializing library appeared empty")
+	}
+	dir := t.TempDir()
+	app.profileStore = devices.NewProfileStore(dir)
+	if err := app.SaveProfile(&devices.Profile{ID: "valid", Name: "Keyboard"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "broken.json"), []byte("not JSON"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	library, err := app.ReadProfileLibrary()
+	if err != nil || len(library.Profiles) != 1 || library.Profiles[0].Name != "Keyboard" || len(library.Warnings) != 1 || !strings.Contains(library.Warnings[0], "broken.json") {
+		t.Fatalf("partial library: %+v %v", library, err)
+	}
+	if err := app.DeleteProfile("valid"); err != nil {
+		t.Fatal(err)
+	}
+	library, err = app.ReadProfileLibrary()
+	if err != nil || len(library.Profiles) != 0 || len(library.Warnings) != 1 {
+		t.Fatalf("all corrupt appeared empty: %+v %v", library, err)
+	}
+	legacy, err := app.ListProfiles()
+	if err != nil || len(legacy) != 0 {
+		t.Fatalf("legacy skip-corrupt contract changed: %+v %v", legacy, err)
+	}
+	app.profileStore = devices.NewProfileStore(filepath.Join(dir, "missing"))
+	library, err = app.ReadProfileLibrary()
+	if err != nil || len(library.Profiles) != 0 || len(library.Warnings) != 0 {
+		t.Fatalf("new library: %+v %v", library, err)
+	}
+	app.profileStore = devices.NewProfileStore(filepath.Join(dir, "broken.json"))
+	if _, err := app.ReadProfileLibrary(); err == nil {
+		t.Fatal("failed directory read appeared empty")
+	}
+}
+
+func TestAppReadOutputPortsReportsUnavailableAndEnumerationFailure(t *testing.T) {
+	app := NewApp()
+	if _, err := app.ReadOutputPorts(); err == nil {
+		t.Fatal("initializing outputs appeared empty")
+	}
+	app, _ = newRecordingApp(t)
+	ports, err := app.ReadOutputPorts()
+	if err != nil || !reflect.DeepEqual(ports, []string{"output-only"}) {
+		t.Fatalf("outputs: %v %v", ports, err)
+	}
+	drv := app.scout.Driver.(*appRecordingDriver)
+	drv.mu.Lock()
+	drv.appTopologyDriver.err = errors.New("enumeration denied")
+	drv.mu.Unlock()
+	if _, err := app.ReadOutputPorts(); err == nil || !strings.Contains(err.Error(), "enumeration denied") {
+		t.Fatalf("enumeration error: %v", err)
+	}
+	drv.mu.Lock()
+	drv.appTopologyDriver.err = nil
+	drv.appTopologyDriver.names = nil
+	drv.mu.Unlock()
+	if ports, err := app.ReadOutputPorts(); err != nil || len(ports) != 0 {
+		t.Fatalf("empty retry: %v %v", ports, err)
+	}
+	app.scout.Stop()
+	if _, err := app.ReadOutputPorts(); err == nil {
+		t.Fatal("stopped outputs appeared empty")
+	}
+}
+
+func TestAppExportRejectsUnsupportedEncodingBeforeDialog(t *testing.T) {
+	app := NewApp()
+	app.scout = devices.NewScout(nil)
+	app.scout.DataStore.AddMessage(devices.MIDIMessage{ID: 1})
+	app.saveExportDialog = func(context.Context, wailsRuntime.SaveDialogOptions) (string, error) {
+		t.Fatal("invalid format opened a dialog")
+		return "", nil
+	}
+	if path, err := app.ExportMessagesScoped("xml", []int{1}); path != "" || err == nil {
+		t.Fatalf("unsupported encoding: %q %v", path, err)
 	}
 }

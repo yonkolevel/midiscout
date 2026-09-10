@@ -413,28 +413,35 @@ func (s *Scout) disableVirtualDestination() []deviceNotice {
 	return append(notices, s.reconcileInputSources()...)
 }
 
-// GetOutputPorts returns a list of available MIDI output port names (excluding our own virtual ports)
+// GetOutputPorts preserves the legacy log-and-empty failure contract.
 func (s *Scout) GetOutputPorts() []string {
-	s.lifecycle.resources.Lock()
-	if s.Driver == nil || s.lifecycle.stopped || s.lifecycle.startFailed {
-		s.lifecycle.resources.Unlock()
-		s.emitter.LogError("Get MIDI outputs: MIDI session is not running")
-		return []string{}
-	}
-	outs, err := s.Driver.Outs()
-	s.lifecycle.resources.Unlock()
+	names, err := s.ReadOutputPorts()
 	if err != nil {
 		s.emitter.LogError("Failed to get output ports: " + err.Error())
 		return []string{}
 	}
-	var names []string
+	return names
+}
+
+// ReadOutputPorts reports unavailable/enumeration failures to recoverable GUI reads.
+func (s *Scout) ReadOutputPorts() ([]string, error) {
+	s.lifecycle.resources.Lock()
+	defer s.lifecycle.resources.Unlock()
+	if s.Driver == nil || s.lifecycle.stopped || s.lifecycle.startFailed {
+		return nil, fmt.Errorf("MIDI session is not running")
+	}
+	outs, err := s.Driver.Outs()
+	if err != nil {
+		return nil, fmt.Errorf("enumerating MIDI outputs: %w", err)
+	}
+	names := []string{}
 	for _, out := range outs {
 		name := out.String()
 		if !strings.HasPrefix(name, "MIDIScout") {
 			names = append(names, name)
 		}
 	}
-	return names
+	return names, nil
 }
 
 // SpyOnOutput creates a virtual input that forwards MIDI to the specified output while logging

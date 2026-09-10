@@ -8,8 +8,7 @@ import DetailPanel from './components/DetailPanel';
 import { EventsDisplay } from './components/events';
 import { EventsEmit, EventsOn } from '../wailsjs/runtime';
 import {
-  ExportMessagesJSON,
-  ExportMessagesCSV,
+  ExportMessagesScoped,
   EnableVirtualDestination,
   DisableVirtualDestination,
   IsVirtualDestinationEnabled,
@@ -18,13 +17,14 @@ import {
   IsVirtualOutputEnabled,
   SendNoteOn,
   SendNoteOff,
-  GetOutputPorts,
+  ReadOutputPorts,
   GetDevices,
   GetRecordingSources,
   SpyOnOutput,
   UnspyOutput,
   GetSpyingOutputs,
 } from '../wailsjs/go/main/App';
+import { ExportScope, RetainedExportScope, retainedGroupScope } from './utils/exportScope';
 import { eventFilterFor } from './utils/eventFilter';
 import { Filter, MIDIDevice, MIDIMessage } from './types';
 import { ViewMode, GroupedEvent } from './types/events';
@@ -42,6 +42,9 @@ import { useProfiles } from './hooks/useProfiles';
 function App() {
   const topologyReady = useRef(false);
   const hydrateTopologyWhenReady = useRef<() => void>(() => {});
+  const topologyRevision = useRef(0);
+  const retryTopology = useRef<() => void>(() => {});
+  const [topologyError, setTopologyError] = useState('');
   const [topologyStatus, setTopologyStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [midiDevices, setMIDIDevices] = useState<MIDIDevice[]>([]);
   const [midiMessages, setMidiMessages] = useState<MIDIMessage[]>([]);
@@ -66,6 +69,17 @@ function App() {
   const eventSelection = useSelection<string>(retainedEventIds);
   const profilesHook = useProfiles();
   const [captureConfirmation, setCaptureConfirmation] = useState<{ kind: 'delete'; ids: number[] } | { kind: 'clear' } | null>(null);
+  const [profileDeletion, setProfileDeletion] = useState<{ id: string; name: string } | null>(null);
+  const [profileDeletePending, setProfileDeletePending] = useState(false);
+  const [profileDeleteError, setProfileDeleteError] = useState('');
+  const confirmProfileDeletion = async () => {
+    if (!profileDeletion || profileDeletePending || appMode !== 'emulate') return;
+    setProfileDeletePending(true);
+    setProfileDeleteError('');
+    try { await profilesHook.deleteProfile(profileDeletion.id); setProfileDeletion(null); }
+    catch (error) { setProfileDeleteError(`Failed to delete saved profile: ${String(error)}`); }
+    finally { setProfileDeletePending(false); }
+  };
   const [showRecordModal, setShowRecordModal] = useState(false);
 
   const [recordingSources, setRecordingSources] = useState<string[]>([]);
@@ -115,6 +129,7 @@ function App() {
 
     setMIDIDevices(midiDevices);
     setTopologyStatus('ready');
+    setTopologyError('');
   }, []);
 
   const updateMessage = useCallback((message: MIDIMessage) => {
@@ -138,6 +153,7 @@ function App() {
     const cancel = [
       EventsOn('connected_devices', (devices: Record<string, boolean>) => {
         receivedLiveTopology = true;
+        ++topologyRevision.current;
         updateMIDIDevices(Object.keys(devices));
       }),
       EventsOn('midi_message', updateMessage),
@@ -147,16 +163,19 @@ function App() {
     // any live topology remains authoritative; no duplicate stream subscriptions.
     let earlyEmpty = false;
     const hydrate = (ready: boolean) => {
+      const revision = ++topologyRevision.current;
+      setTopologyStatus('loading');
+      setTopologyError('');
       GetDevices().then((devices) => {
-        if (active && !receivedLiveTopology) {
+        if (active && !receivedLiveTopology && revision === topologyRevision.current) {
           updateMIDIDevices((devices ?? []).map((device) => device.Name));
           earlyEmpty = !ready && (devices ?? []).length === 0;
           if (earlyEmpty && topologyReady.current) refreshEarlySnapshot();
         }
       }).catch((error) => {
-        if (active && !receivedLiveTopology) {
+        if (active && !receivedLiveTopology && revision === topologyRevision.current) {
           setTopologyStatus('error');
-          console.error('Failed to load connected devices:', error);
+          setTopologyError(`Failed to load input devices: ${String(error)}`);
         }
       });
     };
@@ -165,10 +184,12 @@ function App() {
       earlyEmpty = false;
       hydrate(true);
     };
+    retryTopology.current = () => { receivedLiveTopology = false; hydrate(topologyReady.current); };
     hydrateTopologyWhenReady.current = refreshEarlySnapshot;
     hydrate(topologyReady.current);
     return () => {
       active = false;
+      ++topologyRevision.current;
       if (hydrateTopologyWhenReady.current === refreshEarlySnapshot) hydrateTopologyWhenReady.current = () => {};
       cancel.forEach((unsubscribe) => unsubscribe());
     };
@@ -187,100 +208,99 @@ function App() {
     posthog.capture('homepage_viewed');
   }, []);
 
-  // Hydrate routing after initialization; live acknowledgements supersede snapshots.
-  useEffect(() => {
-    let active = true;
-    let liveVirtual = false;
-    let liveOutput = false;
-    let liveSpies = false;
-    const loadSourcesState = async () => {
-      try {
-        const virtualEnabled = await IsVirtualDestinationEnabled();
-        if (active && !liveVirtual) setIsVirtualEnabled(virtualEnabled);
-
-        const virtualOutputEnabled = await IsVirtualOutputEnabled();
-        if (active && !liveOutput) setIsVirtualOutputEnabled(virtualOutputEnabled);
-
-        const ports = await GetOutputPorts();
-        if (active) setOutputPorts(ports || []);
-
-        const spying = await GetSpyingOutputs();
-        if (active && !liveSpies) setSpyingOutputs(spying || []);
-      } catch (error) {
-        console.error('Failed to load sources state:', error);
-      }
-    };
-
-    if (profilesHook.captureState?.available) loadSourcesState();
-
-    // Listen for backend events
-    const cancelVirtual = EventsOn('virtual_enabled', (enabled: boolean) => {
-      liveVirtual = true;
-      setIsVirtualEnabled(enabled);
-    });
-    const cancelOutput = EventsOn('virtual_output_enabled', (enabled: boolean) => {
-      liveOutput = true;
-      setIsVirtualOutputEnabled(enabled);
-    });
-    const cancelSpyStarted = EventsOn('spy_started', (outputName: string) => {
-      liveSpies = true;
-      setSpyingOutputs((prev) => [...prev, outputName]);
-    });
-    const cancelSpyStopped = EventsOn('spy_stopped', (outputName: string) => {
-      liveSpies = true;
-      setSpyingOutputs((prev) => prev.filter((n) => n !== outputName));
-    });
-
-    return () => {
-      active = false;
-      cancelVirtual();
-      cancelOutput();
-      cancelSpyStarted();
-      cancelSpyStopped();
-    };
-  }, [profilesHook.captureState?.available]);
-
-  // Refresh output ports when devices change
-  useEffect(() => {
-    if (!profilesHook.captureState?.available) return;
-    let active = true;
-    const refreshOutputPorts = async () => {
-      try {
-        const ports = await GetOutputPorts();
-        if (active) setOutputPorts(ports || []);
-      } catch (error) {
-        console.error('Failed to refresh output ports:', error);
-      }
-    };
-    refreshOutputPorts();
-    return () => { active = false; };
-  }, [midiDevices, profilesHook.captureState?.available]);
-
-  const handleToggleVirtual = useCallback(async (enabled: boolean) => {
+  const [routingStatus, setRoutingStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [routingError, setRoutingError] = useState('');
+  const [routingActionError, setRoutingActionError] = useState('');
+  const [routingOperation, setRoutingOperation] = useState('');
+  const [routingPending, setRoutingPending] = useState(false);
+  const [routingRetry, setRoutingRetry] = useState<{ label: string; run: () => Promise<boolean> } | null>(null);
+  const routingInFlight = useRef(false);
+  const routingRevision = useRef(0);
+  const spyAcknowledgements = useRef(new Map<string, number>());
+  const routingAcknowledgements = useRef({ virtual: 0, output: 0, spies: 0 });
+  const refreshRouting = useCallback(async () => {
+    const revision = ++routingRevision.current;
+    const before = { ...routingAcknowledgements.current };
+    setRoutingStatus('loading');
+    setRoutingError('');
     try {
-      if (enabled) {
-        await EnableVirtualDestination();
-      } else {
-        await DisableVirtualDestination();
-      }
-      setIsVirtualEnabled(enabled);
+      const [virtual, output, ports, spies] = await Promise.all([
+        IsVirtualDestinationEnabled(), IsVirtualOutputEnabled(), ReadOutputPorts(), GetSpyingOutputs(),
+      ]);
+      if (revision !== routingRevision.current) return;
+      if (before.virtual === routingAcknowledgements.current.virtual) setIsVirtualEnabled(virtual);
+      if (before.output === routingAcknowledgements.current.output) setIsVirtualOutputEnabled(output);
+      if (before.spies === routingAcknowledgements.current.spies) setSpyingOutputs(spies || []);
+      setOutputPorts(ports || []);
+      setRoutingStatus('ready');
     } catch (error) {
-      console.error('Failed to toggle virtual destination:', error);
+      if (revision !== routingRevision.current) return;
+      setRoutingStatus('error');
+      setRoutingError(`Failed to read MIDI routing: ${String(error)}. Previously loaded destinations may be stale.`);
     }
   }, []);
 
-  const handleToggleVirtualOutput = useCallback(async (enabled: boolean) => {
-    try {
-      if (enabled) {
-        await EnableVirtualOutput();
-      } else {
-        await DisableVirtualOutput();
-      }
-      setIsVirtualOutputEnabled(enabled);
-    } catch (error) {
-      console.error('Failed to toggle virtual output:', error);
-    }
+  useEffect(() => {
+    if (profilesHook.captureState?.available) void refreshRouting();
+    return () => { ++routingRevision.current; };
+  }, [profilesHook.captureState?.available, midiDevices, refreshRouting]);
+
+  useEffect(() => {
+    const cancel = [
+      EventsOn('virtual_enabled', (enabled: boolean) => {
+        routingAcknowledgements.current.virtual++; setIsVirtualEnabled(enabled);
+      }),
+      EventsOn('virtual_output_enabled', (enabled: boolean) => {
+        routingAcknowledgements.current.output++; setIsVirtualOutputEnabled(enabled);
+      }),
+      EventsOn('spy_started', (name: string) => {
+        spyAcknowledgements.current.set(name, (spyAcknowledgements.current.get(name) ?? 0) + 1);
+        routingAcknowledgements.current.spies++;
+        setSpyingOutputs((previous) => previous.includes(name) ? previous : [...previous, name]);
+      }),
+      EventsOn('spy_stopped', (name: string) => {
+        spyAcknowledgements.current.set(name, (spyAcknowledgements.current.get(name) ?? 0) + 1);
+        routingAcknowledgements.current.spies++;
+        setSpyingOutputs((previous) => previous.filter((port) => port !== name));
+      }),
+    ];
+    return () => cancel.forEach((unsubscribe) => unsubscribe());
   }, []);
+
+  const runRoutingAction = async (label: string, run: () => Promise<boolean>) => {
+    if (routingInFlight.current) return;
+    routingInFlight.current = true;
+    setRoutingPending(true);
+    setRoutingActionError('');
+    setRoutingRetry(null);
+    setRoutingOperation(`Updating ${label}…`);
+    try {
+      const applied = await run();
+      setRoutingOperation(applied ? `Updated ${label}` : `Request completed; showing latest acknowledged state for ${label}`);
+    }
+    catch (error) {
+      setRoutingOperation('');
+      setRoutingActionError(`Failed to update ${label}: ${String(error)}`);
+      setRoutingRetry({ label, run });
+    } finally { routingInFlight.current = false; setRoutingPending(false); }
+  };
+
+  const handleToggleVirtual = (enabled: boolean) => runRoutingAction('virtual destination', async () => {
+    const acknowledgement = ++routingAcknowledgements.current.virtual;
+    if (enabled) await EnableVirtualDestination(); else await DisableVirtualDestination();
+    if (acknowledgement !== routingAcknowledgements.current.virtual) return false;
+    routingAcknowledgements.current.virtual++;
+    setIsVirtualEnabled(enabled);
+    return true;
+  });
+  const handleToggleVirtualOutput = (enabled: boolean) => runRoutingAction('virtual output', async () => {
+    const acknowledgement = ++routingAcknowledgements.current.output;
+    if (enabled) await EnableVirtualOutput(); else await DisableVirtualOutput();
+    if (acknowledgement !== routingAcknowledgements.current.output) return false;
+    routingAcknowledgements.current.output++;
+    setIsVirtualOutputEnabled(enabled);
+    return true;
+  });
 
   const handleSendTestNote = useCallback(async () => {
     try {
@@ -289,25 +309,23 @@ function App() {
         try {
           await SendNoteOff(1, 60);
         } catch (error) {
-          console.error('Failed to send NoteOff:', error);
+          setRoutingActionError(`Failed to send NoteOff: ${String(error)}`);
         }
       }, 300);
     } catch (error) {
-      console.error('Failed to send test note:', error);
+      setRoutingActionError(`Failed to send test note: ${String(error)}`);
     }
   }, []);
 
-  const handleToggleSpyOutput = useCallback(async (outputName: string, enabled: boolean) => {
-    try {
-      if (enabled) {
-        await SpyOnOutput(outputName);
-      } else {
-        await UnspyOutput(outputName);
-      }
-    } catch (error) {
-      console.error('Failed to toggle spy output:', error);
-    }
-  }, []);
+  const handleToggleSpyOutput = (outputName: string, enabled: boolean) => runRoutingAction(`spy: ${outputName}`, async () => {
+    const acknowledgement = spyAcknowledgements.current.get(outputName) ?? 0;
+    routingAcknowledgements.current.spies++;
+    if (enabled) await SpyOnOutput(outputName); else await UnspyOutput(outputName);
+    if (acknowledgement !== (spyAcknowledgements.current.get(outputName) ?? 0)) return false;
+    routingAcknowledgements.current.spies++;
+    setSpyingOutputs((previous) => enabled ? previous.includes(outputName) ? previous : [...previous, outputName] : previous.filter((port) => port !== outputName));
+    return true;
+  });
 
   const activeSelectedIds = useMemo(() => {
     if (appMode !== 'monitor' || activeViewMode !== 'flat') return [];
@@ -359,27 +377,41 @@ function App() {
     setInspected({ kind: 'event', id: event.id });
   }, []);
 
-  const handleExportJSON = useCallback(async () => {
+  const exportScopes = useMemo<Record<ExportScope, RetainedExportScope>>(() => {
+    const ids = midiMessages.map((message) => message.ID);
+    if (activeViewMode === 'flat') return {
+      all: { ids }, filtered: { ids: visibleMessages.map((message) => message.ID) }, selected: { ids: activeSelectedIds },
+    };
+    const retained = new Set(ids);
+    const eventFilter = eventFilterFor(filter);
+    const visible = groupedEvents.events.filter((event) => (!selectedDevice || event.deviceId === selectedDevice) &&
+      (eventFilter === 'all' || event.eventType === eventFilter));
+    const selected = new Set(eventSelection.selectedIds);
+    return { all: { ids }, filtered: retainedGroupScope(visible, retained),
+      selected: retainedGroupScope(visible.filter((event) => selected.has(event.id)), retained) };
+  }, [midiMessages, activeViewMode, visibleMessages, activeSelectedIds, filter, selectedDevice, groupedEvents.events, eventSelection.selectedIds]);
+  const [exportPending, setExportPending] = useState(false);
+  const exportInFlight = useRef(false);
+  const [exportStatus, setExportStatus] = useState('');
+  const [exportError, setExportError] = useState('');
+  const [exportRetry, setExportRetry] = useState<{ format: 'json' | 'csv'; ids: number[] } | null>(null);
+  const exportSnapshot = async (format: 'json' | 'csv', ids: number[]) => {
+    if (exportInFlight.current) return;
+    exportInFlight.current = true;
+    setExportPending(true);
+    setExportError('');
+    setExportRetry(null);
+    setExportStatus(`Exporting ${ids.length} retained message${ids.length === 1 ? '' : 's'}…`);
     try {
-      const filepath = await ExportMessagesJSON();
-      if (filepath) {
-        posthog.capture('export_json', { messageCount: midiMessages.length });
-      }
+      const path = await ExportMessagesScoped(format, ids);
+      setExportStatus(path ? `Exported ${ids.length} messages to ${path}` : 'Export cancelled');
     } catch (error) {
-      console.error('Export failed:', error);
-    }
-  }, [midiMessages.length]);
-
-  const handleExportCSV = useCallback(async () => {
-    try {
-      const filepath = await ExportMessagesCSV();
-      if (filepath) {
-        posthog.capture('export_csv', { messageCount: midiMessages.length });
-      }
-    } catch (error) {
-      console.error('Export failed:', error);
-    }
-  }, [midiMessages.length]);
+      const message = String(error);
+      setExportStatus('');
+      setExportError(`Export failed: ${message}`);
+      if (!message.includes('export scope changed:')) setExportRetry({ format, ids });
+    } finally { exportInFlight.current = false; setExportPending(false); }
+  };
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -425,6 +457,7 @@ function App() {
             isVirtualOutputEnabled={isVirtualOutputEnabled}
             onToggleVirtualOutput={handleToggleVirtualOutput}
             onSendTestNote={handleSendTestNote}
+            routingDisabled={!profilesHook.captureState?.available || routingPending || routingStatus === 'loading'}
             outputPorts={outputPorts}
             spyingOutputs={spyingOutputs}
             onToggleSpyOutput={handleToggleSpyOutput}
@@ -432,7 +465,12 @@ function App() {
             profiles={profilesHook.profiles}
             selectedProfileId={profilesHook.selectedProfileId}
             onSelectProfile={profilesHook.setSelectedProfileId}
-            onDeleteProfile={profilesHook.deleteProfile}
+            profileLibraryReady={profilesHook.libraryStatus === 'ready'}
+            profileLibraryWarnings={profilesHook.libraryWarnings.length > 0}
+            onDeleteProfile={(id) => {
+              const profile = profilesHook.profiles.find((profile) => profile.id === id);
+              if (appMode === 'emulate' && profile) { setProfileDeleteError(''); setProfileDeletion({ id, name: profile.name }); }
+            }}
             onRecordProfile={() => setShowRecordModal(true)}
           />
         </aside>
@@ -443,6 +481,29 @@ function App() {
             {profilesHook.captureError}
             <button className="btn btn-xs ml-2" onClick={profilesHook.retryCapture} disabled={profilesHook.capturePending}>Retry capture state</button>
           </div>}
+          {profilesHook.libraryStatus === 'loading' && <p role="status" className="px-4 py-2 text-sm">Loading profile library…</p>}
+          {profilesHook.profileOperation && <p role="status" className="px-4 text-sm">{profilesHook.profileOperation}</p>}
+          {profilesHook.libraryError && <div role="alert" className="px-4 py-2 text-sm text-error">{profilesHook.libraryError}
+            <button className="btn btn-xs ml-2" onClick={() => profilesHook.loadProfiles()}>Retry profile library</button>
+          </div>}
+          {profilesHook.libraryWarnings.length > 0 && !profilesHook.libraryError && <div role="alert" className="px-4 py-2 text-sm">
+            Profile library incomplete: {profilesHook.profiles.length} usable profiles; {profilesHook.libraryWarnings.length} unreadable files.
+            <ul>{profilesHook.libraryWarnings.map((warning) => <li key={warning}>{warning}</li>)}</ul>
+            <button className="btn btn-xs" disabled={profilesHook.libraryStatus === 'loading'} onClick={() => profilesHook.loadProfiles()}>Retry profile library</button>
+          </div>}
+          <div role="status" className="px-4 text-sm">
+            {!profilesHook.captureState?.available ? 'MIDI routing unavailable' : routingStatus === 'loading' ? 'Loading MIDI routing…' : routingStatus === 'ready' && outputPorts.length === 0 ? 'No output destinations available' : ''}
+            {routingOperation && <p>{routingOperation}</p>}
+          </div>
+          {routingError && <div role="alert" className="px-4 py-2 text-sm text-error">{routingError}
+            <button className="btn btn-xs ml-2" disabled={routingPending || !profilesHook.captureState?.available} onClick={refreshRouting}>Retry MIDI routing</button>
+          </div>}
+          {routingActionError && <div role="alert" className="px-4 py-2 text-sm text-error">{routingActionError}
+            {routingRetry && <button className="btn btn-xs ml-2" disabled={routingPending || !profilesHook.captureState?.available} onClick={() => runRoutingAction(routingRetry.label, routingRetry.run)}>Retry routing action</button>}
+          </div>}
+          {topologyError && <div role="alert" className="px-4 py-2 text-sm text-error">{topologyError}
+            <button className="btn btn-xs ml-2" onClick={() => retryTopology.current()}>Retry input devices</button>
+          </div>}
           <Toolbar
             isPlaying={profilesHook.captureState?.available ? profilesHook.captureState.capturing : null}
             capturePending={profilesHook.capturePending}
@@ -452,8 +513,10 @@ function App() {
               if (appMode === 'monitor') setCaptureConfirmation({ kind: 'clear' });
             }}
             onDeleteSelected={handleDeleteSelected}
-            onExportJSON={handleExportJSON}
-            onExportCSV={handleExportCSV}
+            onExportJSON={(scope) => exportSnapshot('json', [...exportScopes[scope].ids])}
+            onExportCSV={(scope) => exportSnapshot('csv', [...exportScopes[scope].ids])}
+            exportScopes={exportScopes}
+            exportPending={exportPending}
             hasSelection={activeSelectedIds.length > 0}
             selectionCount={activeSelectedIds.length}
             connectedDevices={midiDevices.length}
@@ -466,6 +529,11 @@ function App() {
             onAppModeChange={setAppMode}
             onRecordProfile={() => setShowRecordModal(true)}
           />
+
+          {exportStatus && <div role="status" className="px-4 py-2 text-sm">{exportStatus}</div>}
+          {exportError && <div role="alert" className="px-4 py-2 text-sm text-error">{exportError}
+            {exportRetry && <button className="btn btn-xs ml-2" onClick={() => exportSnapshot(exportRetry.format, exportRetry.ids)}>Retry export</button>}
+          </div>}
 
           {appMode === 'monitor' ? (
             <>
@@ -527,6 +595,13 @@ function App() {
       </div>
 
       <FeedbackModal />
+
+      {profileDeletion && <ConfirmCaptureDialog
+        title="Delete saved profile?"
+        description={`One saved profile: “${profileDeletion.name}” will be deleted. Capture history is not affected. This cannot be undone.`}
+        confirmLabel="Delete saved profile" pending={profileDeletePending} error={profileDeleteError}
+        onConfirm={confirmProfileDeletion} onCancel={() => setProfileDeletion(null)}
+      />}
 
       {captureConfirmation && (
         <ConfirmCaptureDialog

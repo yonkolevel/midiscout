@@ -27,11 +27,14 @@ interface SideNavProps {
   onToggleVirtualOutput?: (enabled: boolean) => void;
   onSendTestNote?: () => void;
   outputPorts?: string[];
+  routingDisabled?: boolean;
   spyingOutputs?: string[];
   onToggleSpyOutput?: (outputName: string, enabled: boolean) => void;
   // Profile/emulation props
   appMode?: AppMode;
   profiles?: Profile[];
+  profileLibraryReady?: boolean;
+  profileLibraryWarnings?: boolean;
   selectedProfileId?: string | null;
   onSelectProfile?: (id: string | null) => void;
   onDeleteProfile?: (id: string) => void;
@@ -96,10 +99,13 @@ const SideNav: React.FunctionComponent<SideNavProps> = ({
   onToggleVirtualOutput,
   onSendTestNote,
   outputPorts = [],
+  routingDisabled = false,
   spyingOutputs = [],
   onToggleSpyOutput,
   appMode = 'monitor',
   profiles = [],
+  profileLibraryReady = true,
+  profileLibraryWarnings = false,
   selectedProfileId,
   onSelectProfile,
   onDeleteProfile,
@@ -201,6 +207,7 @@ const SideNav: React.FunctionComponent<SideNavProps> = ({
           <label className="flex items-center gap-2 px-3 py-1.5 hover:bg-subtle cursor-pointer">
             <input
               type="checkbox"
+              disabled={routingDisabled}
               className="checkbox checkbox-xs checkbox-primary"
               checked={isVirtualEnabled}
               onChange={(e) => onToggleVirtual?.(e.target.checked)}
@@ -212,6 +219,7 @@ const SideNav: React.FunctionComponent<SideNavProps> = ({
           <label className="flex items-center gap-2 px-3 py-1.5 hover:bg-subtle cursor-pointer">
             <input
               type="checkbox"
+              disabled={routingDisabled}
               className="checkbox checkbox-xs checkbox-primary"
               checked={isVirtualOutputEnabled}
               onChange={(e) => onToggleVirtualOutput?.(e.target.checked)}
@@ -225,6 +233,7 @@ const SideNav: React.FunctionComponent<SideNavProps> = ({
               <button
                 className="btn btn-xs btn-outline btn-primary w-full"
                 onClick={onSendTestNote}
+                disabled={routingDisabled}
               >
                 Send Test Note (C4)
               </button>
@@ -245,6 +254,7 @@ const SideNav: React.FunctionComponent<SideNavProps> = ({
                 >
                   <input
                     type="checkbox"
+                    disabled={routingDisabled}
                     className="checkbox checkbox-xs checkbox-primary"
                     checked={spyingOutputs.includes(port)}
                     onChange={(e) => onToggleSpyOutput?.(port, e.target.checked)}
@@ -266,7 +276,7 @@ const SideNav: React.FunctionComponent<SideNavProps> = ({
           >
             {profiles.length === 0 ? (
               <div className="px-3 py-4 text-xs text-base-content/50">
-                No profiles saved yet
+                {profileLibraryReady && !profileLibraryWarnings ? 'No profiles saved yet' : 'Profile library unavailable or incomplete. See library status.'}
               </div>
             ) : (
               profiles.map((profile) => (
@@ -277,11 +287,7 @@ const SideNav: React.FunctionComponent<SideNavProps> = ({
                   controlCount={profile.controls?.length || 0}
                   isSelected={selectedProfileId === profile.id}
                   onClick={() => onSelectProfile?.(selectedProfileId === profile.id ? null : profile.id)}
-                  onDelete={() => {
-                    if (window.confirm(`Delete profile "${profile.name}"? This cannot be undone.`)) {
-                      onDeleteProfile?.(profile.id);
-                    }
-                  }}
+                  onDelete={() => onDeleteProfile?.(profile.id)}
                 />
               ))
             )}

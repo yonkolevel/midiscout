@@ -42,7 +42,7 @@ const flush = () => act(() => {
 });
 async function mount() {
   const result = render(<StrictMode><App /></StrictMode>);
-  await waitFor(() => expect(bridge.app.ListProfiles).toHaveBeenCalled());
+  await waitFor(() => expect(bridge.app.ReadProfileLibrary).toHaveBeenCalled());
   return result;
 }
 

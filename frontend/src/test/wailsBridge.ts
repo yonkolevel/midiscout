@@ -6,6 +6,15 @@ type Callback = (...args: any[]) => void;
 export function createWailsBridge() {
   const listeners = new Map<string, Set<Callback>>();
   const app = {
+    ReadProfileLibrary: vi.fn().mockResolvedValue({ profiles: [], warnings: [] }),
+    ReadOutputPorts: vi.fn().mockResolvedValue([]),
+    DeleteProfile: vi.fn().mockResolvedValue(undefined),
+    EnableVirtualDestination: vi.fn().mockResolvedValue(undefined),
+    DisableVirtualDestination: vi.fn().mockResolvedValue(undefined),
+    EnableVirtualOutput: vi.fn().mockResolvedValue(undefined),
+    DisableVirtualOutput: vi.fn().mockResolvedValue(undefined),
+    SpyOnOutput: vi.fn().mockResolvedValue(undefined),
+    UnspyOutput: vi.fn().mockResolvedValue(undefined),
     ListProfiles: vi.fn().mockResolvedValue([]),
     GetRecordingSources: vi.fn().mockResolvedValue(['Keyboard']),
     GetDevices: vi.fn().mockResolvedValue([]),
@@ -19,6 +28,7 @@ export function createWailsBridge() {
     IsVirtualOutputEnabled: vi.fn().mockResolvedValue(false),
     GetOutputPorts: vi.fn().mockResolvedValue([]),
     GetSpyingOutputs: vi.fn().mockResolvedValue([]),
+    ExportMessagesScoped: vi.fn().mockResolvedValue(''),
     ExportMessagesJSON: vi.fn().mockResolvedValue(''),
     ExportMessagesCSV: vi.fn().mockResolvedValue(''),
   };
