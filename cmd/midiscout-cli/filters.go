@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"midiscout/devices"
 	"strings"
 )
@@ -40,4 +41,20 @@ func (f *CLIFilter) Matches(msg devices.MIDIMessage) bool {
 	}
 
 	return true
+}
+
+// Validate rejects impossible filters before the command opens MIDI resources.
+func (f *CLIFilter) Validate() error {
+	if f.Channel < 0 || f.Channel > 16 {
+		return fmt.Errorf("channel must be 0 (all) or 1-16")
+	}
+	if f.MessageType == "" {
+		return nil
+	}
+	for _, kind := range []string{devices.NoteOn, devices.NoteOff, devices.ControlChange, devices.ProgramChange, devices.Aftertouch, devices.ChannelPressure, devices.PitchBend, devices.SysEx, devices.SongPosition, devices.SongSelect, devices.TuneRequest, devices.QuarterFrame, devices.TimingClock, devices.Start, devices.Continue, devices.Stop, devices.ActiveSensing, devices.Reset} {
+		if strings.EqualFold(f.MessageType, kind) {
+			return nil
+		}
+	}
+	return fmt.Errorf("unknown MIDI message type: %s", f.MessageType)
 }

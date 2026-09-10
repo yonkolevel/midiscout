@@ -1,7 +1,9 @@
 package main
 
 import (
+	"bytes"
 	"errors"
+	"midiscout/devices"
 	"testing"
 )
 
@@ -20,28 +22,43 @@ func (s *ownedSessionFixture) SpyOnOutput(name string) error {
 	return s.enableErr
 }
 
-func TestCaptureVirtualReleasesPartialAndCompletedSession(t *testing.T) {
-	failure := errors.New("fixture failure")
-	for _, scenario := range []string{"success", "startup failure", "virtual failure"} {
+func testCommandReleasesOwnedSession(t *testing.T, kind string) {
+	for _, scenario := range []string{"success", "startup failure", "enable failure"} {
 		t.Run(scenario, func(t *testing.T) {
+			var stdout, stderr bytes.Buffer
 			session := &ownedSessionFixture{}
 			if scenario == "startup failure" {
-				session.startErr = failure
+				session.startErr = errors.New("fixture startup")
 			}
-			if scenario == "virtual failure" {
-				session.enableErr = failure
+			if scenario == "enable failure" {
+				session.enableErr = errors.New("fixture enable")
 			}
-			waited := false
-			err := captureVirtual(session, func() { waited = true })
-			if (scenario == "success" && err != nil) || (scenario != "success" && !errors.Is(err, failure)) {
-				t.Fatalf("error = %v", err)
+			args := []string{"--duration", "1ms"}
+			if kind == "spy" {
+				args = append(args, "fixture output")
 			}
-			if session.starts != 1 || session.stops != 1 || waited != (scenario == "success") {
-				t.Fatalf("session leaked or wait after failure: %+v waited=%v", session, waited)
+			code := runCaptureCommand(kind, args, &stdout, &stderr, func(devices.EventEmitter) captureSession { return session })
+			want := 0
+			if scenario != "success" {
+				want = 1
 			}
-			if scenario == "startup failure" && session.enables != 0 {
-				t.Fatal("enabled after failed startup")
+			if code != want || session.starts != 1 || session.stops != 1 {
+				t.Fatalf("code=%d session=%+v stderr=%s", code, session, &stderr)
+			}
+			enables := 1
+			if scenario == "startup failure" {
+				enables = 0
+			}
+			if session.enables != enables {
+				t.Fatalf("enables=%d", session.enables)
+			}
+			if kind == "spy" && enables == 1 && session.output != "fixture output" {
+				t.Fatalf("target=%q", session.output)
 			}
 		})
 	}
+}
+
+func TestVirtualCommandReleasesPartialAndCompletedSession(t *testing.T) {
+	testCommandReleasesOwnedSession(t, "virtual")
 }

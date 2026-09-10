@@ -128,3 +128,19 @@ func TestCLIFilter_CombinedFilters(t *testing.T) {
 		t.Error("expected combined filter to NOT match wrong channel")
 	}
 }
+
+func TestCLIFilterValidatePreservesDocumentedFilters(t *testing.T) {
+	for _, kind := range []string{"", "noteon", "NoteOff", "ControlChange", "ProgramChange", "Aftertouch", "ChannelPressure", "PitchBend", "SysEx", "SongPosition", "SongSelect", "TuneRequest", "QuarterFrame", "TimingClock", "Start", "Continue", "Stop", "ActiveSensing", "Reset"} {
+		for _, channel := range []int{0, 1, 16} {
+			f := &CLIFilter{MessageType: kind, Channel: channel, Device: "anything"}
+			if err := f.Validate(); err != nil {
+				t.Fatalf("filter=%+v error=%v", f, err)
+			}
+		}
+	}
+	for _, f := range []CLIFilter{{Channel: -1}, {Channel: 17}, {MessageType: "Unknown"}} {
+		if err := f.Validate(); err == nil {
+			t.Fatalf("invalid filter accepted: %+v", f)
+		}
+	}
+}

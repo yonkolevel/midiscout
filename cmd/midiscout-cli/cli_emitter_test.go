@@ -3,6 +3,8 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
+	"io"
 	"midiscout/devices"
 	"strings"
 	"sync"
@@ -170,4 +172,42 @@ func TestCLIEventEmitterPreservesGroupedEndJSON(t *testing.T) {
 	if stderr.Len() != 0 {
 		t.Fatalf("unexpected stderr: %s", stderr.String())
 	}
+}
+
+func TestCLIEventEmitterFailureStopsOutput(t *testing.T) {
+	for _, failure := range []string{"encoding", "writer", "short write"} {
+		t.Run(failure, func(t *testing.T) {
+			var stdout, stderr bytes.Buffer
+			var writer io.Writer = &stdout
+			if failure != "encoding" {
+				writer = &failingCLIWriter{short: failure == "short write"}
+			}
+			e := NewCLIEventEmitter(writer, &stderr)
+			if failure == "encoding" {
+				e.Emit("bad", make(chan int))
+			} else {
+				e.Emit("bad", "data")
+			}
+			e.Emit("must_not_write", "later")
+			if stdout.Len() != 0 {
+				t.Fatalf("output continued after failure: %s", &stdout)
+			}
+			var entry logEntry
+			if err := json.Unmarshal(bytes.TrimSpace(stderr.Bytes()), &entry); err != nil {
+				t.Fatalf("want one structured error: %v; %s", err, &stderr)
+			}
+			if entry.Level != "error" {
+				t.Fatalf("not error: %+v", entry)
+			}
+		})
+	}
+}
+
+type failingCLIWriter struct{ short bool }
+
+func (w *failingCLIWriter) Write(p []byte) (int, error) {
+	if w.short {
+		return len(p) - 1, nil
+	}
+	return 0, errors.New("writer \"unavailable\"\nfailed")
 }

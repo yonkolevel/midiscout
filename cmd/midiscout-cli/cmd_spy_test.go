@@ -1,32 +1,27 @@
 package main
 
 import (
+	"bytes"
 	"errors"
+	"gitlab.com/gomidi/midi/v2/drivers"
 	"testing"
 )
 
-func TestCaptureSpyReleasesPartialAndCompletedSession(t *testing.T) {
-	failure := errors.New("fixture failure")
-	for _, scenario := range []string{"success", "startup failure", "spy failure"} {
-		t.Run(scenario, func(t *testing.T) {
-			session := &ownedSessionFixture{}
-			if scenario == "startup failure" {
-				session.startErr = failure
+func TestSpyCommandReleasesPartialAndCompletedSession(t *testing.T) {
+	testCommandReleasesOwnedSession(t, "spy")
+}
+
+func TestSpyOutputEnumerationDistinguishesFailureFromEmpty(t *testing.T) {
+	failure := errors.New("cannot enumerate outputs")
+	for _, enumerationErr := range []error{nil, failure} {
+		var stdout bytes.Buffer
+		err := writeAvailableOutputs(&stdout, func() ([]drivers.Out, error) { return nil, enumerationErr })
+		if enumerationErr != nil {
+			if !errors.Is(err, failure) || stdout.Len() != 0 {
+				t.Fatalf("failed read became empty success: err=%v stdout=%q", err, &stdout)
 			}
-			if scenario == "spy failure" {
-				session.enableErr = failure
-			}
-			waited := false
-			err := captureSpy(session, "fixture output", func() { waited = true })
-			if (scenario == "success" && err != nil) || (scenario != "success" && !errors.Is(err, failure)) {
-				t.Fatalf("error = %v", err)
-			}
-			if session.starts != 1 || session.stops != 1 || waited != (scenario == "success") {
-				t.Fatalf("session leaked or wait after failure: %+v waited=%v", session, waited)
-			}
-			if scenario != "startup failure" && session.output != "fixture output" {
-				t.Fatal("spy target changed")
-			}
-		})
+		} else if err != nil || stdout.String() != "[]\n" {
+			t.Fatalf("empty list changed: err=%v stdout=%q", err, &stdout)
+		}
 	}
 }

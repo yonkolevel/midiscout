@@ -105,7 +105,7 @@ Captures messages for a duration then outputs all at once (not streaming). Usefu
 ./build/bin/midiscout-cli export --duration 10s --type NoteOn --output notes.json
 ```
 
-**Flags:** Same as `listen` plus:
+**Flags:** Same as `listen`, except `--duration` defaults to `5s` (`0` remains unlimited), plus:
 | Flag | Default | Description |
 |------|---------|-------------|
 | `--format` | `json` | Output format: `json` or `csv` |
@@ -194,7 +194,9 @@ Then read the output file for analysis.
 
 - **stdout**: Structured data only (JSON for one-shot commands, JSONL for streaming commands)
 - **stderr**: Log messages as JSON lines: `{"level":"error","message":"..."}` or `{"level":"info","message":"..."}`
-- **Exit codes**: 0 on success, 1 on error
+- **Exit codes**: 0 on success (including help, duration expiry, and handled Ctrl+C/SIGTERM), 1 on error. Capture commands (`listen`, `export`, `virtual`, `spy`) reject invalid flags, negative limits/durations, channels outside 0–16, unknown message types, and unknown export formats before starting capture.
+- **Capture limits**: Positive `--max N` admits at most N matching MIDI messages, even during concurrent bursts; nonmatching messages do not consume the budget. `--max 0` and `--duration 0` are unlimited. With no devices or no matching messages, capture waits for its configured duration or a signal; an empty export is successful.
+- **Failures and cleanup**: Capture stops before export serialization. Output encoding, write, flush, or file-close errors produce a nonzero exit after owned MIDI resources are released. Errors are JSON-encoded on stderr when that writer is available; partial output from a failed writer is not a successful capture. Help/usage text is the intentional human-readable stderr exception.
 - **TimingClock and ActiveSensing** are excluded by default (very noisy — hundreds per second). Use `--include-clock` / `--include-active-sensing` to include them.
 
 ## Keywords

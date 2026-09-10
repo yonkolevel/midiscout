@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"encoding/csv"
 	"encoding/json"
+	"fmt"
 	"midiscout/devices"
 	"os"
+	"sync"
 	"testing"
 )
 
@@ -154,5 +156,88 @@ func TestWriteCSV(t *testing.T) {
 	}
 	if records[1][1] != "NoteOn" {
 		t.Errorf("expected Type 'NoteOn', got %q", records[1][1])
+	}
+}
+
+func TestCollectingEmitterConcurrentAdmission(t *testing.T) {
+	for _, max := range []int{10, 0} {
+		t.Run(fmt.Sprint(max), func(t *testing.T) {
+			c := &CollectingEmitter{filter: &CLIFilter{MessageType: "SysEx"}}
+			c.SetMaxMessages(max)
+			done := c.Done()
+			var wg sync.WaitGroup
+			for i := 0; i < 100; i++ {
+				wg.Add(1)
+				go func(id int) {
+					defer wg.Done()
+					c.Emit("midi_message", &devices.MIDIMessage{Type: devices.NoteOn})
+					c.Emit("midi_message", &devices.MIDIMessage{Type: devices.SysEx, ID: id, DeviceID: "Keys, \"A\"\nUSB", Data: []int{0x7D, 0x01}})
+				}(i)
+			}
+			wg.Wait()
+			want := 10
+			if max == 0 {
+				want = 100
+			}
+			msgs := c.GetMessages()
+			if len(msgs) != want {
+				t.Fatalf("admitted %d; want %d", len(msgs), want)
+			}
+			if c.Done() != done {
+				t.Fatal("completion changed")
+			}
+			select {
+			case <-done:
+				if max == 0 {
+					t.Fatal("unlimited completed")
+				}
+			default:
+				if max > 0 {
+					t.Fatal("limit did not complete")
+				}
+			}
+			f, err := os.CreateTemp(t.TempDir(), "export.csv")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer f.Close()
+			writeCSV(f, msgs)
+			if _, err := f.Seek(0, 0); err != nil {
+				t.Fatal(err)
+			}
+			rows, err := csv.NewReader(f).ReadAll()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(rows) != want+1 {
+				t.Fatalf("rows=%d", len(rows))
+			}
+			for _, row := range rows[1:] {
+				if row[1] != "SysEx" || row[6] != "Keys, \"A\"\nUSB" || row[8] != "7D 01" {
+					t.Fatalf("row=%q", row)
+				}
+			}
+		})
+	}
+}
+
+func TestCollectingEmitterRepeatedStopFreezesSnapshot(t *testing.T) {
+	c := &CollectingEmitter{filter: &CLIFilter{}}
+	done := c.Done()
+	c.Emit("midi_message", &devices.MIDIMessage{Type: devices.NoteOn, ID: 1})
+	c.Stop()
+	c.Stop()
+	c.SetMaxMessages(10)
+	c.Emit("midi_message", &devices.MIDIMessage{Type: devices.NoteOn, ID: 2})
+	if msgs := c.GetMessages(); len(msgs) != 1 || msgs[0].ID != 1 {
+		t.Fatalf("snapshot changed: %+v", msgs)
+	}
+	if c.Done() != done {
+		t.Fatal("completion reset")
+	}
+	select {
+	case <-done:
+	default:
+		t.Fatal("stop did not complete")
 	}
 }
