@@ -18,6 +18,7 @@ import {
   SendNoteOn,
   SendNoteOff,
   GetOutputPorts,
+  GetDevices,
   SpyOnOutput,
   UnspyOutput,
   GetSpyingOutputs,
@@ -69,8 +70,8 @@ function App() {
     return filtered;
   }, [midiMessages, selectedDevice, filter]);
 
-  const updateMIDIDevices = useCallback((devices: MIDIDevice[]) => {
-    const midiDevices = Object.keys(devices).map<MIDIDevice>((name) => ({
+  const updateMIDIDevices = useCallback((names: string[]) => {
+    const midiDevices = names.map<MIDIDevice>((name) => ({
       Name: name,
       Manufacturer: 'Unknown',
       DeviceID: name,
@@ -98,12 +99,31 @@ function App() {
   }, [clearMessageSelection]);
 
   useEffect(() => {
+    let active = true;
+    let receivedLiveTopology = false;
     const cancel = [
-      EventsOn('connected_devices', updateMIDIDevices),
+      EventsOn('connected_devices', (devices: Record<string, boolean>) => {
+        receivedLiveTopology = true;
+        updateMIDIDevices(Object.keys(devices));
+      }),
       EventsOn('midi_message', updateMessage),
       EventsOn('midi_messages_trimmed', handleMessagesTrimmed),
     ];
-    return () => cancel.forEach((unsubscribe) => unsubscribe());
+    // Startup may emit before React mounts. Subscribe before taking the snapshot;
+    // live topology and a new StrictMode subscription both supersede this request.
+    GetDevices().then((devices) => {
+      if (active && !receivedLiveTopology) {
+        updateMIDIDevices((devices ?? []).map((device) => device.Name));
+      }
+    }).catch((error) => {
+      if (active && !receivedLiveTopology) {
+        console.error('Failed to load connected devices:', error);
+      }
+    });
+    return () => {
+      active = false;
+      cancel.forEach((unsubscribe) => unsubscribe());
+    };
   }, [updateMIDIDevices, updateMessage, handleMessagesTrimmed]);
 
   useEffect(() => {

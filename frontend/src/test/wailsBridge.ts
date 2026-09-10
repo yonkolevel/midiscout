@@ -7,6 +7,7 @@ export function createWailsBridge() {
   const listeners = new Map<string, Set<Callback>>();
   const app = {
     ListProfiles: vi.fn().mockResolvedValue([]),
+    GetDevices: vi.fn().mockResolvedValue([]),
     IsVirtualDestinationEnabled: vi.fn().mockResolvedValue(false),
     IsVirtualOutputEnabled: vi.fn().mockResolvedValue(false),
     GetOutputPorts: vi.fn().mockResolvedValue([]),

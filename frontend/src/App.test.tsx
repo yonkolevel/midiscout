@@ -129,3 +129,46 @@ it.each([undefined, '80 3C 45'])('accepts GUI packet metadata %s without changin
   act(() => bridge.emit('midi_messages_trimmed', [44]));
   expect(screen.queryByText('Note 60, Vel 0')).not.toBeInTheDocument();
 });
+
+it('hydrates topology emitted before the frontend subscribed', async () => {
+  bridge.emit('connected_devices', { 'Before Mount Keyboard': true });
+  bridge.app.GetDevices.mockResolvedValue([{ Name: 'Before Mount Keyboard', Manufacturer: '', DeviceID: 0 }]);
+  render(<App />);
+  expect(await screen.findByText('Before Mount Keyboard')).toBeInTheDocument();
+});
+
+it('does not let a pending initial snapshot overwrite a live same-count replacement', async () => {
+  let resolveSnapshot!: (devices: unknown[]) => void;
+  bridge.app.GetDevices.mockImplementation(() => new Promise((resolve) => { resolveSnapshot = resolve; }));
+  render(<App />);
+  await waitFor(() => expect(bridge.app.GetDevices).toHaveBeenCalledOnce());
+  act(() => bridge.emit('connected_devices', { 'Live Replacement': true }));
+  await act(async () => resolveSnapshot([{ Name: 'Old Snapshot', Manufacturer: '', DeviceID: 0 }]));
+  expect(screen.getByText('Live Replacement')).toBeInTheDocument();
+  expect(screen.queryByText('Old Snapshot')).not.toBeInTheDocument();
+});
+
+it('ignores hydration from a cleaned-up StrictMode subscription', async () => {
+  let resolveOld!: (devices: unknown[]) => void;
+  bridge.app.GetDevices.mockImplementationOnce(() => new Promise((resolve) => { resolveOld = resolve; }));
+  bridge.app.GetDevices.mockResolvedValueOnce([{ Name: 'Current Snapshot', Manufacturer: '', DeviceID: 0 }]);
+  const { unmount } = render(<StrictMode><App /></StrictMode>);
+  expect(await screen.findByText('Current Snapshot')).toBeInTheDocument();
+  await act(async () => resolveOld([{ Name: 'Discarded Snapshot', Manufacturer: '', DeviceID: 0 }]));
+  expect(screen.queryByText('Discarded Snapshot')).not.toBeInTheDocument();
+  expect(bridge.listenerCount('connected_devices')).toBe(1);
+  unmount();
+  expect(bridge.listenerCount('connected_devices')).toBe(0);
+});
+
+it('keeps the topology subscription useful after failed hydration', async () => {
+  const failure = new Error('snapshot unavailable');
+  bridge.app.GetDevices.mockRejectedValueOnce(failure);
+  const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+  render(<App />);
+  await waitFor(() => expect(error).toHaveBeenCalledWith('Failed to load connected devices:', failure));
+  act(() => bridge.emit('connected_devices', { 'Recovered Keyboard': true }));
+  expect(screen.getByText('Recovered Keyboard')).toBeInTheDocument();
+  act(() => bridge.emit('connected_devices', {}));
+  expect(screen.queryByText('Recovered Keyboard')).not.toBeInTheDocument();
+});

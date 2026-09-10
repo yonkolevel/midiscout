@@ -19,7 +19,7 @@ type EventStore struct {
 	activeEvents map[EventKey]*GroupedEvent
 	mu           sync.RWMutex
 	emitter      EventEmitter
-	eventCounter atomic.Int64
+	eventCounter *atomic.Int64
 	stopChan     chan struct{}
 	now          func() time.Time
 }
@@ -36,6 +36,7 @@ func newEventStore(emitter EventEmitter, now func() time.Time) *EventStore {
 	store := &EventStore{
 		activeEvents: make(map[EventKey]*GroupedEvent),
 		emitter:      emitter,
+		eventCounter: new(atomic.Int64),
 		stopChan:     make(chan struct{}),
 		now:          now,
 	}

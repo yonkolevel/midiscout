@@ -19,6 +19,7 @@ import (
 type App struct {
 	ctx          context.Context
 	scout        *devices.Scout
+	scoutMu      sync.RWMutex // Publishes Scout to initial topology hydration.
 	emitter      *WailsEventEmitter
 	profileStore *devices.ProfileStore
 	recorder     *devices.ProfileRecorder
@@ -37,7 +38,9 @@ func (a *App) startup(ctx context.Context) {
 
 	emitter := &WailsEventEmitter{ctx: ctx}
 	a.emitter = emitter
+	a.scoutMu.Lock()
 	a.scout = devices.NewScout(emitter)
+	a.scoutMu.Unlock()
 
 	// Initialize profile store
 	configDir, err := os.UserConfigDir()
@@ -90,14 +93,15 @@ func (a *App) shutdown(ctx context.Context) {
 	a.scout.Stop()
 }
 
-// Greet returns a greeting for the given name
+// GetDevices hydrates frontends that subscribed after the initial topology event.
 func (a *App) GetDevices() []*devices.MIDIDevice {
-	var connectedDevices []*devices.MIDIDevice
-
-	for _, device := range a.scout.ConnectedDevices {
-		connectedDevices = append(connectedDevices, &devices.MIDIDevice{Name: device})
+	a.scoutMu.RLock()
+	scout := a.scout
+	a.scoutMu.RUnlock()
+	if scout == nil {
+		return []*devices.MIDIDevice{}
 	}
-	return connectedDevices
+	return scout.GetConnectedDevices()
 }
 
 // ExportMessagesJSON exports all messages to a JSON file

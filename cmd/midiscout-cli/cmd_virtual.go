@@ -5,9 +5,6 @@ import (
 	"fmt"
 	"midiscout/devices"
 	"os"
-	"os/signal"
-	"syscall"
-	"time"
 )
 
 func runVirtual(args []string) {
@@ -30,40 +27,32 @@ func runVirtual(args []string) {
 	}
 
 	scout := devices.NewScout(filteredEmitter)
-	err := scout.Start()
-	if err != nil {
-		emitter.LogError(fmt.Sprintf("failed to start: %v", err))
-		os.Exit(1)
-	}
-	defer scout.Stop()
-
-	err = scout.EnableVirtualDestination()
-	if err != nil {
-		emitter.LogError(fmt.Sprintf("failed to enable virtual destination: %v", err))
-		os.Exit(1)
-	}
-
-	// Handle shutdown signals
-	sigChan := make(chan os.Signal, 1)
-	signal.Notify(sigChan, syscall.SIGINT, syscall.SIGTERM)
-
-	var timer *time.Timer
-	if *duration > 0 {
-		timer = time.NewTimer(*duration)
-	}
-
-	if *maxMessages > 0 {
-		filteredEmitter.SetMaxMessages(*maxMessages)
-	}
-
-	select {
-	case <-sigChan:
-	case <-filteredEmitter.Done():
-	case <-func() <-chan time.Time {
-		if timer != nil {
-			return timer.C
+	err := captureVirtual(scout, func() {
+		if *maxMessages > 0 {
+			filteredEmitter.SetMaxMessages(*maxMessages)
 		}
-		return make(chan time.Time)
-	}():
+		waitForOwnedCapture(filteredEmitter.Done(), *duration)
+	})
+	if err != nil {
+		emitter.LogError(err.Error())
+		os.Exit(1) // All session cleanup has completed before process exit.
 	}
+}
+
+type virtualCaptureSession interface {
+	Start() error
+	Stop()
+	EnableVirtualDestination() error
+}
+
+func captureVirtual(scout virtualCaptureSession, wait func()) error {
+	defer scout.Stop()
+	if err := scout.Start(); err != nil {
+		return fmt.Errorf("failed to start: %w", err)
+	}
+	if err := scout.EnableVirtualDestination(); err != nil {
+		return fmt.Errorf("failed to enable virtual destination: %w", err)
+	}
+	wait()
+	return nil
 }
