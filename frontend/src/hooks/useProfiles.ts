@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, useRef } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 import { Profile, ProfileControl } from '../types/profiles';
 import {
   ListProfiles,
@@ -27,7 +27,6 @@ export function useProfiles() {
   const [isRecording, setIsRecording] = useState(false);
   const [recordingControls, setRecordingControls] = useState<ProfileControl[]>([]);
   const [recordingDeviceId, setRecordingDeviceId] = useState<string | null>(null);
-  const eventsRegistered = useRef(false);
 
   const loadProfiles = useCallback(async () => {
     try {
@@ -87,24 +86,25 @@ export function useProfiles() {
   }, [loadProfiles]);
 
   // Listen for recording events
-  // No cleanup — matches App.tsx pattern to survive React StrictMode double-mount
   useEffect(() => {
-    if (eventsRegistered.current) return;
-    eventsRegistered.current = true;
-
-    EventsOn('recording_started', (deviceId: string) => {
+    const cancelStarted = EventsOn('recording_started', (deviceId: string) => {
       setIsRecording(true);
       setRecordingDeviceId(deviceId);
     });
 
-    EventsOn('recording_stopped', () => {
+    const cancelStopped = EventsOn('recording_stopped', () => {
       setIsRecording(false);
       setRecordingDeviceId(null);
     });
 
-    EventsOn('recording_control_added', (controls: any[]) => {
+    const cancelControls = EventsOn('recording_control_added', (controls: any[]) => {
       setRecordingControls((controls || []).map(toProfileControl));
     });
+    return () => {
+      cancelStarted();
+      cancelStopped();
+      cancelControls();
+    };
   }, []);
 
   const selectedProfile = profiles.find((p) => p.id === selectedProfileId) || null;

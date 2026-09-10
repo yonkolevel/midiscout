@@ -13,7 +13,30 @@ env:
   NODE_OPTIONS: '--max-old-space-size=4096'
 
 jobs:
+  verify:
+    name: Unsigned behavior verification
+    runs-on: macos-15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: '.go-version'
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: '.node-version'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Use declared npm version
+        run: npm install --global "$(node -p "require('./frontend/package.json').packageManager")"
+      - name: Verify wrapper fail-fast contract
+        run: bash scripts/verify.test.sh
+      - name: Test, race-check, vet, build, and validate CLI
+        run: bash scripts/verify.sh
+
   build:
+    needs: verify
     strategy:
       # Failure in one platform build won't impact the others
       fail-fast: false
@@ -54,12 +77,16 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
-          go-version: '1.22.x'
+          go-version-file: '.go-version'
 
       - name: Set up Node
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: '20.x'
+          node-version-file: '.node-version'
+
+      - name: Use declared npm version
+        run: npm install --global "$(node -p "require('./frontend/package.json').packageManager")"
+        shell: bash
 
       - name: Install Wails
         run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.11.0

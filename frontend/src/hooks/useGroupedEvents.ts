@@ -141,23 +141,26 @@ export function useGroupedEvents(): UseGroupedEventsReturn {
     [scheduleFlush]
   );
 
-  const eventsRegistered = useRef(false);
+  // Keep subscriptions mounted while callbacks evolve; render updates must not
+  // cancel an already queued frame.
+  const handlers = useRef({ handleEventStart, handleEventUpdate, handleEventEnd });
+  handlers.current = { handleEventStart, handleEventUpdate, handleEventEnd };
 
   useEffect(() => {
-    // Only register once to avoid missing events during React Strict Mode remount
-    if (eventsRegistered.current) return;
-    eventsRegistered.current = true;
-
-    EventsOn('midi_event_start', handleEventStart);
-    EventsOn('midi_event_update', handleEventUpdate);
-    EventsOn('midi_event_end', handleEventEnd);
+    const cancel = [
+      EventsOn('midi_event_start', (payload: EventStartPayload) => handlers.current.handleEventStart(payload)),
+      EventsOn('midi_event_update', (payload: EventUpdatePayload) => handlers.current.handleEventUpdate(payload)),
+      EventsOn('midi_event_end', (payload: EventEndPayload) => handlers.current.handleEventEnd(payload)),
+    ];
 
     return () => {
+      cancel.forEach((unsubscribe) => unsubscribe());
       if (rafId.current !== null) {
         cancelAnimationFrame(rafId.current);
+        rafId.current = null;
       }
     };
-  }, [handleEventStart, handleEventUpdate, handleEventEnd]);
+  }, []);
 
   const clearEvents = useCallback(() => {
     eventsRef.current.clear();

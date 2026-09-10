@@ -1,0 +1,116 @@
+import { StrictMode } from 'react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { EventsOn } from '../wailsjs/runtime';
+import App from './App';
+import { createWailsBridge } from './test/wailsBridge';
+
+vi.mock('posthog-js', () => ({ default: {
+  init: vi.fn(), capture: vi.fn(), setPersonProperties: vi.fn(),
+} }));
+
+let bridge: ReturnType<typeof createWailsBridge>;
+const subscriptions = [
+  'connected_devices', 'midi_message', 'midi_messages_trimmed',
+  'virtual_enabled', 'virtual_output_enabled', 'spy_started', 'spy_stopped',
+  'midi_event_start', 'midi_event_update', 'midi_event_end',
+  'recording_started', 'recording_stopped', 'recording_control_added',
+];
+
+beforeEach(() => {
+  localStorage.clear();
+  localStorage.setItem('midiscout-view-mode', JSON.stringify('flat'));
+  bridge = createWailsBridge();
+  bridge.install();
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  localStorage.clear();
+});
+
+function receiveNote() {
+  act(() => {
+    bridge.emit('connected_devices', { 'Fixture Keyboard': 'Fixture Keyboard' });
+    bridge.emit('midi_message', {
+      ID: 42, Type: 'NoteOn', Channel: 1, Note: 60, Velocity: 100,
+      Value: 0, DeviceID: 'Fixture Keyboard', Timestamp: 123,
+    });
+  });
+}
+
+it('receives MIDI after StrictMode remount and releases only its own subscriptions', async () => {
+  const unrelated = vi.fn();
+  const cancelUnrelated = subscriptions.map((name) => EventsOn(name, unrelated));
+  const { unmount } = render(<StrictMode><App /></StrictMode>);
+  receiveNote();
+  expect(await screen.findByTitle('Export messages')).toBeInTheDocument();
+  expect(screen.getAllByText('Fixture Keyboard').length).toBeGreaterThan(0);
+  for (const name of subscriptions) expect(bridge.listenerCount(name), name).toBe(2);
+
+  act(() => bridge.emit('midi_messages_trimmed', [42]));
+  expect(screen.getByTitle('No messages to export')).toBeInTheDocument();
+  unmount();
+  for (const name of subscriptions) {
+    expect(bridge.listenerCount(name), name).toBe(1);
+  }
+  unrelated.mockClear();
+  bridge.emit('midi_message', { ID: 43 });
+  expect(unrelated).toHaveBeenCalledWith({ ID: 43 });
+  cancelUnrelated.forEach((cancel) => cancel());
+});
+
+it('keeps queued grouped events through React updates and cancels the frame on unmount', async () => {
+  localStorage.setItem('midiscout-view-mode', JSON.stringify('grouped'));
+  let nextFrame = 0;
+  const frames = new Map<number, FrameRequestCallback>();
+  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+    frames.set(++nextFrame, callback);
+    return nextFrame;
+  });
+  vi.stubGlobal('cancelAnimationFrame', (id: number) => frames.delete(id));
+  const flushFrame = () => act(() => {
+    const queued = [...frames.values()];
+    frames.clear();
+    queued.forEach((callback) => callback(0));
+  });
+  const { unmount } = render(<StrictMode><App /></StrictMode>);
+  await waitFor(() => expect(bridge.app.ListProfiles).toHaveBeenCalled());
+  const start = (id: string, note: number) => act(() => bridge.emit('midi_event_start', {
+    id, eventType: 'Note', state: 'active', deviceId: 'Fixture Keyboard',
+    channel: 1, startTime: 123, endTime: null, duration: 0, note,
+    startValue: 100, peakValue: 100, minValue: 100,
+    dataPoints: [{ timestamp: 123, value: 100 }], messageIds: [42],
+  }));
+  start('note-60', 60);
+  receiveNote(); // An unrelated render must not cancel the queued group.
+  flushFrame();
+  expect(screen.getByText('C4')).toBeInTheDocument();
+  start('note-62', 62);
+  flushFrame();
+  expect(screen.getByText('D4')).toBeInTheDocument();
+  start('note-64', 64);
+  expect(frames.size).toBe(1);
+  unmount();
+  expect(frames.size).toBe(0);
+  expect(bridge.listenerCount('midi_event_start')).toBe(0);
+});
+
+it('exposes a rejected native export to the App error path and can retry', async () => {
+  const failure = new Error('Native save failed');
+  bridge.app.ExportMessagesJSON.mockRejectedValueOnce(failure);
+  const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+  render(<App />);
+  receiveNote();
+  fireEvent.click(screen.getByTitle('Export messages'));
+  fireEvent.mouseDown(screen.getByText('Export as JSON'));
+  await waitFor(() => expect(error).toHaveBeenCalledWith('Export failed:', failure));
+  // Current cancellation contract is an empty path, not an exception.
+  fireEvent.click(screen.getByTitle('Export messages'));
+  fireEvent.mouseDown(screen.getByText('Export as JSON'));
+  await waitFor(() => expect(bridge.app.ExportMessagesJSON).toHaveBeenCalledTimes(2));
+  expect(error).toHaveBeenCalledTimes(1);
+  expect(screen.getByTitle('Export messages')).toBeInTheDocument();
+});

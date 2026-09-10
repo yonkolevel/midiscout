@@ -54,6 +54,7 @@ async function finishRecording() {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  vi.mocked(EventsOn).mockReturnValue(() => {});
   HTMLDialogElement.prototype.showModal = function () { this.open = true; };
   vi.mocked(ListProfiles).mockResolvedValue([]);
   vi.mocked(StartRecordingProfile).mockResolvedValue(undefined);

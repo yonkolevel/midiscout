@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useState, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useState, useMemo } from 'react';
 import './App.css';
 import FiltersBar from './components/FiltersBar';
 import SideNav from './components/SideNav';
 import Toolbar from './components/Toolbar';
 import DetailPanel from './components/DetailPanel';
 import { EventsDisplay } from './components/events';
-import { EventsEmit, EventsOff, EventsOn } from '../wailsjs/runtime';
+import { EventsEmit, EventsOn } from '../wailsjs/runtime';
 import {
   ExportMessagesJSON,
   ExportMessagesCSV,
@@ -86,25 +86,24 @@ function App() {
     setMidiMessages((messages) => [...messages, message]);
   }, []);
 
+  const clearMessageSelection = selection.clearSelection;
+
   // Handle trimmed messages from backend (when max limit is reached)
   const handleMessagesTrimmed = useCallback((trimmedIds: number[]) => {
     if (!trimmedIds || trimmedIds.length === 0) return;
     const idSet = new Set(trimmedIds);
     setMidiMessages((messages) => messages.filter((m) => !idSet.has(m.ID)));
     // Also clear selection for trimmed messages
-    selection.clearSelection();
-  }, [selection]);
-
-  const eventsRegistered = useRef(false);
+    clearMessageSelection();
+  }, [clearMessageSelection]);
 
   useEffect(() => {
-    // Only register once to avoid missing events during React Strict Mode remount
-    if (eventsRegistered.current) return;
-    eventsRegistered.current = true;
-
-    EventsOn('connected_devices', updateMIDIDevices);
-    EventsOn('midi_message', updateMessage);
-    EventsOn('midi_messages_trimmed', handleMessagesTrimmed);
+    const cancel = [
+      EventsOn('connected_devices', updateMIDIDevices),
+      EventsOn('midi_message', updateMessage),
+      EventsOn('midi_messages_trimmed', handleMessagesTrimmed),
+    ];
+    return () => cancel.forEach((unsubscribe) => unsubscribe());
   }, [updateMIDIDevices, updateMessage, handleMessagesTrimmed]);
 
   useEffect(() => {
@@ -138,24 +137,24 @@ function App() {
     loadSourcesState();
 
     // Listen for backend events
-    EventsOn('virtual_enabled', (enabled: boolean) => {
+    const cancelVirtual = EventsOn('virtual_enabled', (enabled: boolean) => {
       setIsVirtualEnabled(enabled);
     });
-    EventsOn('virtual_output_enabled', (enabled: boolean) => {
+    const cancelOutput = EventsOn('virtual_output_enabled', (enabled: boolean) => {
       setIsVirtualOutputEnabled(enabled);
     });
-    EventsOn('spy_started', (outputName: string) => {
+    const cancelSpyStarted = EventsOn('spy_started', (outputName: string) => {
       setSpyingOutputs((prev) => [...prev, outputName]);
     });
-    EventsOn('spy_stopped', (outputName: string) => {
+    const cancelSpyStopped = EventsOn('spy_stopped', (outputName: string) => {
       setSpyingOutputs((prev) => prev.filter((n) => n !== outputName));
     });
 
     return () => {
-      EventsOff('virtual_enabled');
-      EventsOff('virtual_output_enabled');
-      EventsOff('spy_started');
-      EventsOff('spy_stopped');
+      cancelVirtual();
+      cancelOutput();
+      cancelSpyStarted();
+      cancelSpyStopped();
     };
   }, []);
 
