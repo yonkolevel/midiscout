@@ -7,6 +7,9 @@ import { ViewMode } from '../types/events';
 import { AppMode } from '../types/profiles';
 
 interface IToolbarProps {
+  isPlaying?: boolean | null;
+  capturePending?: boolean;
+  isRecording?: boolean;
   onTogglePlay?: (isPlaying: boolean) => void;
   onClearMessages?: () => void;
   onDeleteSelected?: () => void;
@@ -175,6 +178,9 @@ const RecordIcon = () => (
 
 const Toolbar: React.FunctionComponent<IToolbarProps> = ({
   onTogglePlay,
+  isPlaying = null,
+  capturePending = false,
+  isRecording = false,
   onClearMessages,
   onDeleteSelected,
   onExportJSON,
@@ -191,13 +197,11 @@ const Toolbar: React.FunctionComponent<IToolbarProps> = ({
   onAppModeChange,
   onRecordProfile,
 }) => {
-  const [isPlaying, setIsPlaying] = useState(true);
   const [showExportMenu, setShowExportMenu] = useState(false);
   const exportMenuRef = useRef<HTMLDivElement>(null);
 
   const toggle = useCallback(() => {
     const newState = !isPlaying;
-    setIsPlaying(newState);
     onTogglePlay?.(newState);
   }, [isPlaying, onTogglePlay]);
 
@@ -232,11 +236,15 @@ const Toolbar: React.FunctionComponent<IToolbarProps> = ({
           <button
             className={`toolbar-btn ${isPlaying ? 'toolbar-btn-active' : ''}`}
             onClick={toggle}
-            title={isPlaying ? 'Pause recording' : 'Start recording'}
+            title={isPlaying === null ? 'Loading capture state' : isRecording ? 'Finish or cancel profile recording before pausing capture' : isPlaying ? 'Pause capture' : 'Resume capture'}
+            aria-label={isPlaying ? 'Pause capture' : 'Resume capture'}
+            disabled={isPlaying === null || capturePending || isRecording}
           >
             {isPlaying ? <PauseIcon /> : <PlayIcon />}
           </button>
         </div>
+
+        <span className="text-xs ml-2" role="status">{isPlaying === null ? 'Capture unknown' : isPlaying ? 'Capturing' : 'Paused'}</span>
 
         <div className="toolbar-divider" />
 

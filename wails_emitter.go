@@ -10,16 +10,40 @@ import (
 
 // WailsEventEmitter implements devices.EventEmitter using the Wails runtime.
 type WailsEventEmitter struct {
-	ctx           context.Context
-	callbackMu    sync.RWMutex
-	onMidiMessage func(msg *devices.MIDIMessage)
-	emitEvent     func(context.Context, string, ...any) // nil uses the native Wails runtime
+	ctx               context.Context
+	callbackMu        sync.RWMutex
+	onMidiMessage     func(msg *devices.MIDIMessage)
+	onInputSourceLost func(devices.InputSource)
+	emitEvent         func(context.Context, string, ...any) // nil uses the native Wails runtime
 }
 
 func (e *WailsEventEmitter) SetOnMidiMessage(callback func(msg *devices.MIDIMessage)) {
 	e.callbackMu.Lock()
 	defer e.callbackMu.Unlock()
 	e.onMidiMessage = callback
+}
+
+func (e *WailsEventEmitter) SetOnInputSourceLost(callback func(devices.InputSource)) {
+	e.callbackMu.Lock()
+	defer e.callbackMu.Unlock()
+	e.onInputSourceLost = callback
+}
+
+func (e *WailsEventEmitter) InputSourceLost(source devices.InputSource) {
+	e.callbackMu.RLock()
+	callback := e.onInputSourceLost
+	e.callbackMu.RUnlock()
+	if callback != nil {
+		callback(source)
+	}
+}
+
+// MIDIAdmission snapshots the recording session before Scout emits grouped or
+// raw GUI events. Emit itself must never reattribute an already-admitted packet.
+func (e *WailsEventEmitter) MIDIAdmission() func(*devices.MIDIMessage) {
+	e.callbackMu.RLock()
+	defer e.callbackMu.RUnlock()
+	return e.onMidiMessage
 }
 
 func (e *WailsEventEmitter) Emit(eventName string, data ...any) {
@@ -52,21 +76,6 @@ func (e *WailsEventEmitter) Emit(eventName string, data ...any) {
 	}
 	emit(e.ctx, eventName, guiData...)
 
-	if eventName != "midi_message" || len(data) == 0 {
-		return
-	}
-
-	msg, ok := data[0].(*devices.MIDIMessage)
-	if !ok || msg == nil {
-		return
-	}
-
-	e.callbackMu.RLock()
-	callback := e.onMidiMessage
-	e.callbackMu.RUnlock()
-	if callback != nil {
-		callback(msg)
-	}
 }
 
 func (e *WailsEventEmitter) LogError(message string) {

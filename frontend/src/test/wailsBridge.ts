@@ -7,7 +7,14 @@ export function createWailsBridge() {
   const listeners = new Map<string, Set<Callback>>();
   const app = {
     ListProfiles: vi.fn().mockResolvedValue([]),
+    GetRecordingSources: vi.fn().mockResolvedValue(['Keyboard']),
     GetDevices: vi.fn().mockResolvedValue([]),
+    GetCaptureState: vi.fn().mockResolvedValue({ initialized: true, available: true, error: '', recordingError: '', capturing: true, recording: false, revision: 0 }),
+    RetryCaptureStartup: vi.fn(),
+    BeginRecordingProfile: vi.fn(),
+    StopRecordingSession: vi.fn().mockResolvedValue([]),
+    SaveProfile: vi.fn(),
+    SetCapture: vi.fn().mockResolvedValue({ initialized: true, available: true, error: '', recordingError: '', capturing: false, recording: false, revision: 1 }),
     IsVirtualDestinationEnabled: vi.fn().mockResolvedValue(false),
     IsVirtualOutputEnabled: vi.fn().mockResolvedValue(false),
     GetOutputPorts: vi.fn().mockResolvedValue([]),

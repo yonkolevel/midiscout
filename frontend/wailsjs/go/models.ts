@@ -89,3 +89,56 @@ export namespace devices {
 
 }
 
+export namespace main {
+
+	export class CaptureState {
+	    recordingDeviceId: string;
+	    initialized: boolean;
+	    recordingSession: number;
+	    recordingError: string;
+	    recordedControls?: devices.ProfileControl[];
+	    available: boolean;
+	    error: string;
+	    capturing: boolean;
+	    recording: boolean;
+	    revision: number;
+
+	    static createFrom(source: any = {}) {
+	        return new CaptureState(source);
+	    }
+
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.recordingDeviceId = source["recordingDeviceId"];
+	        this.initialized = source["initialized"];
+	        this.recordingSession = source["recordingSession"];
+	        this.recordingError = source["recordingError"];
+	        this.recordedControls = this.convertValues(source["recordedControls"], devices.ProfileControl);
+	        this.available = source["available"];
+	        this.error = source["error"];
+	        this.capturing = source["capturing"];
+	        this.recording = source["recording"];
+	        this.revision = source["revision"];
+	    }
+
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+
+}
+

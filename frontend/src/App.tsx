@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, useMemo } from 'react';
+import { useCallback, useEffect, useState, useMemo, useRef } from 'react';
 import './App.css';
 import FiltersBar from './components/FiltersBar';
 import SideNav from './components/SideNav';
@@ -19,6 +19,7 @@ import {
   SendNoteOff,
   GetOutputPorts,
   GetDevices,
+  GetRecordingSources,
   SpyOnOutput,
   UnspyOutput,
   GetSpyingOutputs,
@@ -36,6 +37,8 @@ import { useGroupedEvents } from './hooks/useGroupedEvents';
 import { useProfiles } from './hooks/useProfiles';
 
 function App() {
+  const topologyReady = useRef(false);
+  const hydrateTopologyWhenReady = useRef<() => void>(() => {});
   const [midiDevices, setMIDIDevices] = useState<MIDIDevice[]>([]);
   const [midiMessages, setMidiMessages] = useState<MIDIMessage[]>([]);
   const [selectedDevice, setSelectedDevice] = useState<string>();
@@ -53,11 +56,29 @@ function App() {
   const profilesHook = useProfiles();
   const [showRecordModal, setShowRecordModal] = useState(false);
 
+  const [recordingSources, setRecordingSources] = useState<string[]>([]);
+  const [recordingSourcesLoading, setRecordingSourcesLoading] = useState(false);
+  const [recordingSourcesError, setRecordingSourcesError] = useState('');
+  const [recordingSourcesRetry, setRecordingSourcesRetry] = useState(0);
+
   // Virtual destination, virtual output, and output spy state
   const [isVirtualEnabled, setIsVirtualEnabled] = useState(false);
   const [isVirtualOutputEnabled, setIsVirtualOutputEnabled] = useState(false);
   const [outputPorts, setOutputPorts] = useState<string[]>([]);
   const [spyingOutputs, setSpyingOutputs] = useState<string[]>([]);
+
+  useEffect(() => {
+    if (!showRecordModal) return;
+    let active = true;
+    setRecordingSourcesLoading(true);
+    setRecordingSourcesError('');
+    GetRecordingSources().then((sources) => {
+      if (active) setRecordingSources(sources);
+    }).catch((error) => {
+      if (active) setRecordingSourcesError(`Failed to load recording inputs: ${String(error)}`);
+    }).finally(() => { if (active) setRecordingSourcesLoading(false); });
+    return () => { active = false; };
+  }, [showRecordModal, midiDevices, isVirtualEnabled, spyingOutputs, recordingSourcesRetry, profilesHook.captureState?.available]);
 
   const visibleMessages = useMemo(() => {
     let filtered = midiMessages;
@@ -109,22 +130,38 @@ function App() {
       EventsOn('midi_message', updateMessage),
       EventsOn('midi_messages_trimmed', handleMessagesTrimmed),
     ];
-    // Startup may emit before React mounts. Subscribe before taking the snapshot;
-    // live topology and a new StrictMode subscription both supersede this request.
-    GetDevices().then((devices) => {
-      if (active && !receivedLiveTopology) {
-        updateMIDIDevices((devices ?? []).map((device) => device.Name));
-      }
-    }).catch((error) => {
-      if (active && !receivedLiveTopology) {
-        console.error('Failed to load connected devices:', error);
-      }
-    });
+    // Retry only an early empty snapshot at readiness. A nonempty snapshot or
+    // any live topology remains authoritative; no duplicate stream subscriptions.
+    let earlyEmpty = false;
+    const hydrate = (ready: boolean) => {
+      GetDevices().then((devices) => {
+        if (active && !receivedLiveTopology) {
+          updateMIDIDevices((devices ?? []).map((device) => device.Name));
+          earlyEmpty = !ready && (devices ?? []).length === 0;
+          if (earlyEmpty && topologyReady.current) refreshEarlySnapshot();
+        }
+      }).catch((error) => {
+        if (active && !receivedLiveTopology) console.error('Failed to load connected devices:', error);
+      });
+    };
+    const refreshEarlySnapshot = () => {
+      if (!active || receivedLiveTopology || !earlyEmpty) return;
+      earlyEmpty = false;
+      hydrate(true);
+    };
+    hydrateTopologyWhenReady.current = refreshEarlySnapshot;
+    hydrate(topologyReady.current);
     return () => {
       active = false;
+      if (hydrateTopologyWhenReady.current === refreshEarlySnapshot) hydrateTopologyWhenReady.current = () => {};
       cancel.forEach((unsubscribe) => unsubscribe());
     };
   }, [updateMIDIDevices, updateMessage, handleMessagesTrimmed]);
+
+  useEffect(() => {
+    topologyReady.current = profilesHook.captureState?.available ?? false;
+    if (topologyReady.current) hydrateTopologyWhenReady.current();
+  }, [profilesHook.captureState?.available]);
 
   useEffect(() => {
     posthog.init(import.meta.env.VITE_POSTHOG_API_KEY, {
@@ -134,62 +171,74 @@ function App() {
     posthog.capture('homepage_viewed');
   }, []);
 
-  // Load virtual destination and output ports state on mount
+  // Hydrate routing after initialization; live acknowledgements supersede snapshots.
   useEffect(() => {
+    let active = true;
+    let liveVirtual = false;
+    let liveOutput = false;
+    let liveSpies = false;
     const loadSourcesState = async () => {
       try {
         const virtualEnabled = await IsVirtualDestinationEnabled();
-        setIsVirtualEnabled(virtualEnabled);
+        if (active && !liveVirtual) setIsVirtualEnabled(virtualEnabled);
 
         const virtualOutputEnabled = await IsVirtualOutputEnabled();
-        setIsVirtualOutputEnabled(virtualOutputEnabled);
+        if (active && !liveOutput) setIsVirtualOutputEnabled(virtualOutputEnabled);
 
         const ports = await GetOutputPorts();
-        setOutputPorts(ports || []);
+        if (active) setOutputPorts(ports || []);
 
         const spying = await GetSpyingOutputs();
-        setSpyingOutputs(spying || []);
+        if (active && !liveSpies) setSpyingOutputs(spying || []);
       } catch (error) {
         console.error('Failed to load sources state:', error);
       }
     };
 
-    loadSourcesState();
+    if (profilesHook.captureState?.available) loadSourcesState();
 
     // Listen for backend events
     const cancelVirtual = EventsOn('virtual_enabled', (enabled: boolean) => {
+      liveVirtual = true;
       setIsVirtualEnabled(enabled);
     });
     const cancelOutput = EventsOn('virtual_output_enabled', (enabled: boolean) => {
+      liveOutput = true;
       setIsVirtualOutputEnabled(enabled);
     });
     const cancelSpyStarted = EventsOn('spy_started', (outputName: string) => {
+      liveSpies = true;
       setSpyingOutputs((prev) => [...prev, outputName]);
     });
     const cancelSpyStopped = EventsOn('spy_stopped', (outputName: string) => {
+      liveSpies = true;
       setSpyingOutputs((prev) => prev.filter((n) => n !== outputName));
     });
 
     return () => {
+      active = false;
       cancelVirtual();
       cancelOutput();
       cancelSpyStarted();
       cancelSpyStopped();
     };
-  }, []);
+  }, [profilesHook.captureState?.available]);
 
   // Refresh output ports when devices change
   useEffect(() => {
+    if (!profilesHook.captureState?.available) return;
+    let active = true;
     const refreshOutputPorts = async () => {
       try {
         const ports = await GetOutputPorts();
-        setOutputPorts(ports || []);
+        if (active) setOutputPorts(ports || []);
       } catch (error) {
         console.error('Failed to refresh output ports:', error);
       }
     };
     refreshOutputPorts();
-  }, [midiDevices]);
+    return () => { active = false; };
+  }, [midiDevices, profilesHook.captureState?.available]);
 
   const handleToggleVirtual = useCallback(async (enabled: boolean) => {
     try {
@@ -370,11 +419,15 @@ function App() {
 
         {/* Main Content */}
         <main className="flex flex-col h-screen overflow-hidden">
+          {profilesHook.captureError && <div role="alert" className="text-error text-sm px-4 py-2">
+            {profilesHook.captureError}
+            <button className="btn btn-xs ml-2" onClick={profilesHook.retryCapture} disabled={profilesHook.capturePending}>Retry capture state</button>
+          </div>}
           <Toolbar
-            onTogglePlay={(isPlaying: boolean) => {
-              const event = isPlaying ? 'start_listen' : 'stop_listen';
-              EventsEmit(event);
-            }}
+            isPlaying={profilesHook.captureState?.available ? profilesHook.captureState.capturing : null}
+            capturePending={profilesHook.capturePending}
+            isRecording={profilesHook.isRecording}
+            onTogglePlay={profilesHook.setCapturing}
             onClearMessages={() => {
               EventsEmit('clear_messages');
               setMidiMessages([]);
@@ -458,11 +511,14 @@ function App() {
 
       {showRecordModal && (
         <RecordProfileModal
-          devices={midiDevices.map((d) => ({
-            id: d.DeviceID,
-            name: d.Name,
-            isConnected: true,
-          }))}
+          devices={recordingSources.map((id) => ({ id, name: id, isConnected: true }))}
+          sourcesLoading={recordingSourcesLoading}
+          sourcesError={recordingSourcesError}
+          onRetrySources={() => setRecordingSourcesRetry((retry) => retry + 1)}
+          isCapturing={profilesHook.captureState?.available ? profilesHook.captureState.capturing : null}
+          recordingError={profilesHook.captureState?.recordingError}
+          recordingSession={profilesHook.captureState?.recordingSession}
+          recordingDeviceId={profilesHook.captureState?.recordingDeviceId}
           isRecording={profilesHook.isRecording}
           recordingControls={profilesHook.recordingControls}
           onStartRecording={profilesHook.startRecording}

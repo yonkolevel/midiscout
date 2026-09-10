@@ -31,33 +31,44 @@ type ownedInput struct {
 	stop func()
 }
 type scoutLifecycle struct {
-	session         sync.Mutex
-	resources       sync.Mutex
-	running         bool
-	stopped         bool
-	startFailed     bool
-	ticker          *time.Ticker
-	cancel          chan struct{}
-	done            chan struct{}
-	inputs          map[endpointID]ownedInput
-	topology        map[endpointID]bool
-	virtualStop     func()
-	nextNoticeID    uint64
-	resourceNotices map[string]uint64
+	session          sync.Mutex
+	resources        sync.Mutex
+	running          bool
+	stopped          bool
+	startFailed      bool
+	ticker           *time.Ticker
+	cancel           chan struct{}
+	done             chan struct{}
+	inputs           map[endpointID]ownedInput
+	topology         map[endpointID]bool
+	virtualStop      func()
+	nextNoticeID     uint64
+	nextInputSession uint64
+	inputSources     map[string]uint64
+	inputIdentities  map[string]map[endpointID]bool
+	resourceNotices  map[string]uint64
 }
 
 type deviceNotice struct {
-	event    string
-	data     any
-	err      error
-	info     string
-	resource string
-	revision uint64
-	session  <-chan struct{}
+	event      string
+	data       any
+	err        error
+	info       string
+	resource   string
+	revision   uint64
+	session    <-chan struct{}
+	sourceLost *InputSource
 }
 
 func (s *Scout) notifyDevices(notices []deviceNotice) {
 	for _, n := range notices {
+		if n.sourceLost != nil {
+			// Optional desktop recording boundary; do not add events to CLI JSONL.
+			if observer, ok := s.emitter.(interface{ InputSourceLost(InputSource) }); ok {
+				observer.InputSourceLost(*n.sourceLost)
+			}
+			continue
+		}
 		if n.info != "" {
 			s.emitter.LogInfo(n.info)
 		}
@@ -219,7 +230,7 @@ func (s *Scout) reconcileDevices(ins []drivers.In, outs []drivers.Out) []deviceN
 		notices = append(notices, s.resourceStateNotice("topology", "connected_devices", names))
 		s.lifecycle.topology = topology
 	}
-	return notices
+	return append(notices, s.reconcileInputSources()...)
 }
 
 func (s *Scout) watchDevices(ticks <-chan time.Time, cancel <-chan struct{}, done chan<- struct{}) {
@@ -283,6 +294,7 @@ func (s *Scout) Stop() {
 	for name := range s.OutputSpies {
 		notices = append(notices, s.unspyOutput(name)...)
 	}
+	notices = append(notices, s.reconcileInputSources()...)
 	s.lifecycle.resources.Unlock()
 	if s.EventStore != nil {
 		s.EventStore.Stop()
@@ -328,4 +340,75 @@ func (s *Scout) GetConnectedDevices() []*MIDIDevice {
 		snapshot = append(snapshot, &MIDIDevice{Name: name})
 	}
 	return snapshot
+}
+
+// InputSource identifies a successfully owned listener by canonical message
+// DeviceID and lifetime. A delayed loss cannot terminate a replacement source.
+type InputSource struct {
+	DeviceID string
+	Session  uint64
+}
+
+func (s *Scout) GetInputSource(deviceID string) InputSource {
+	s.lifecycle.resources.Lock()
+	defer s.lifecycle.resources.Unlock()
+	return InputSource{DeviceID: deviceID, Session: s.lifecycle.inputSources[deviceID]}
+}
+
+// GetInputSources lists only successfully owned listeners, using the exact
+// DeviceID assigned by the decoder (not the topology's input/output union).
+func (s *Scout) GetInputSources() []string {
+	s.lifecycle.resources.Lock()
+	defer s.lifecycle.resources.Unlock()
+	sources := make([]string, 0, len(s.lifecycle.inputSources))
+	for name := range s.lifecycle.inputSources {
+		sources = append(sources, name)
+	}
+	sort.Strings(sources)
+	return sources
+}
+
+// Called with resources locked after successful reconciliation or explicit
+// listener changes, never after an enumeration error. Notify outside locks.
+func (s *Scout) reconcileInputSources() []deviceNotice {
+	active := make(map[string]map[endpointID]bool)
+	add := func(name string, id endpointID) {
+		if active[name] == nil {
+			active[name] = make(map[endpointID]bool)
+		}
+		active[name][id] = true
+	}
+	for id := range s.lifecycle.inputs {
+		add(id.name, id)
+	}
+	if s.VirtualIn != nil {
+		add("MIDIScout (Virtual)", endpointID{name: "destination", output: true})
+	}
+	for name := range s.OutputSpies {
+		add("MIDIScout Spy: "+name, endpointID{name: name, output: true})
+	}
+	if s.lifecycle.inputSources == nil {
+		s.lifecycle.inputSources = make(map[string]uint64)
+	}
+	var notices []deviceNotice
+	for name, session := range s.lifecycle.inputSources {
+		lost := active[name] == nil
+		for id := range s.lifecycle.inputIdentities[name] {
+			if !active[name][id] {
+				lost = true
+			}
+		}
+		if lost {
+			notices = append(notices, deviceNotice{sourceLost: &InputSource{DeviceID: name, Session: session}})
+			delete(s.lifecycle.inputSources, name)
+		}
+	}
+	for name := range active {
+		if s.lifecycle.inputSources[name] == 0 {
+			s.lifecycle.nextInputSession++
+			s.lifecycle.inputSources[name] = s.lifecycle.nextInputSession
+		}
+	}
+	s.lifecycle.inputIdentities = active
+	return notices
 }

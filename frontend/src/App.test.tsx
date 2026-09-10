@@ -15,7 +15,7 @@ const subscriptions = [
   'connected_devices', 'midi_message', 'midi_messages_trimmed',
   'virtual_enabled', 'virtual_output_enabled', 'spy_started', 'spy_stopped',
   'midi_event_start', 'midi_event_update', 'midi_event_end',
-  'recording_started', 'recording_stopped', 'recording_control_added',
+  'capture_state', 'recording_control_added',
 ];
 
 beforeEach(() => {
@@ -25,8 +25,8 @@ beforeEach(() => {
   bridge.install();
 });
 
-afterEach(() => {
-  cleanup();
+afterEach(async () => {
+  await act(async () => cleanup());
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   localStorage.clear();
@@ -171,4 +171,300 @@ it('keeps the topology subscription useful after failed hydration', async () => 
   expect(screen.getByText('Recovered Keyboard')).toBeInTheDocument();
   act(() => bridge.emit('connected_devices', {}));
   expect(screen.queryByText('Recovered Keyboard')).not.toBeInTheDocument();
+});
+
+it('shows only acknowledged capture state and does not let hydration overwrite a live change', async () => {
+  let resolveSnapshot!: (state: unknown) => void;
+  bridge.app.GetCaptureState.mockImplementation(() => new Promise((resolve) => { resolveSnapshot = resolve; }));
+  render(<App />);
+  expect(screen.getByTitle('Loading capture state')).toBeDisabled();
+  act(() => bridge.emit('capture_state', { initialized: true, available: true, error: '', recordingError: '', recordingSession: 0, capturing: false, recording: false, revision: 2 }));
+  expect(screen.getByRole('button', { name: 'Resume capture' })).toBeEnabled();
+  await act(async () => resolveSnapshot({ initialized: true, available: true, error: '', recordingError: '', recordingSession: 0, capturing: true, recording: false, revision: 1 }));
+  expect(screen.getByText('Paused')).toBeInTheDocument();
+
+  let resolveToggle!: (state: unknown) => void;
+  bridge.app.SetCapture.mockImplementation(() => new Promise((resolve) => { resolveToggle = resolve; }));
+  fireEvent.click(screen.getByRole('button', { name: 'Resume capture' }));
+  expect(screen.getByText('Paused')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Resume capture' })).toBeDisabled();
+  await act(async () => resolveToggle({ initialized: true, available: true, error: '', recordingError: '', recordingSession: 0, capturing: true, recording: false, revision: 3 }));
+  expect(screen.getByText('Capturing')).toBeInTheDocument();
+  act(() => bridge.emit('capture_state', { initialized: true, available: true, error: '', recordingError: '', recordingSession: 0, capturing: false, recording: false, revision: 2 }));
+  expect(screen.getByText('Capturing')).toBeInTheDocument();
+});
+
+it('recovers a failed MIDI startup without claiming capture or recording is available', async () => {
+  bridge.app.GetCaptureState.mockResolvedValue({ initialized: true, available: false, error: 'MIDI initialization failed', capturing: false, recording: false, revision: 2 });
+  bridge.app.RetryCaptureStartup.mockResolvedValue({ initialized: true, available: true, error: '', recordingError: '', recordingSession: 0, capturing: true, recording: false, revision: 4 });
+  render(<App />);
+  expect(await screen.findByRole('alert')).toHaveTextContent('MIDI initialization failed');
+  expect(screen.getByRole('button', { name: 'Resume capture' })).toBeDisabled();
+  expect(screen.queryByText('Paused')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Retry capture state' }));
+  expect(await screen.findByText('Capturing')).toBeInTheDocument();
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+});
+
+
+it('resumes explicitly, retains discovery before acknowledgement, and preserves a source-lost recording through save retry', async () => {
+  HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  const paused = { initialized: true, available: true, error: '', recordingError: '', recordingSession: 0, capturing: false, recording: false, revision: 4 };
+  bridge.app.GetCaptureState.mockResolvedValue(paused);
+  bridge.app.GetDevices.mockResolvedValue([{ Name: 'Keyboard', DeviceID: 0 }]);
+  let startAck!: () => void;
+  bridge.app.BeginRecordingProfile.mockImplementation(() => new Promise((resolve) => { startAck = () => resolve({ ...paused, capturing: true, recording: true, recordingSession: 5, revision: 5 }); }));
+  render(<App />);
+  await screen.findByText('Keyboard');
+  fireEvent.click(screen.getByTitle('Record a device profile'));
+  fireEvent.click(await screen.findByRole('button', { name: 'Resume & Record' }));
+  const control = { id: 'cc-1', name: 'CC #1 Modulation', controlType: 'CC', channel: 1, number: 1, minValue: 10, maxValue: 120, defaultValue: 10 };
+  // First control arrives before both the start Promise and state event.
+  act(() => bridge.emit('recording_control_added', [control], 5));
+  bridge.app.GetRecordingSources.mockResolvedValue(['First new source', 'Keyboard']);
+  act(() => bridge.emit('connected_devices', { 'First new source': true, Keyboard: true }));
+  await screen.findByRole('option', { name: 'First new source' });
+  expect(screen.getByRole('combobox')).toHaveValue('Keyboard');
+  expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+  expect(screen.getByText('Paused')).toBeInTheDocument();
+  bridge.app.GetCaptureState.mockResolvedValue({ ...paused, capturing: true, recording: true, revision: 5, recordingSession: 5 });
+  await act(async () => startAck());
+  expect(screen.getByDisplayValue(control.name)).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Pause capture' })).toBeDisabled();
+  expect(screen.getByText(/Use Done Recording or Cancel/)).toBeInTheDocument();
+  fireEvent.change(screen.getByDisplayValue(control.name), { target: { value: 'Mod wheel' } });
+
+  const finalControl = { ...control, minValue: 5, maxValue: 127 };
+  const failure = { ...paused, revision: 6, recordingSession: 5, recordingError: 'Recording ended: input source disconnected.', recordedControls: [finalControl] };
+  act(() => bridge.emit('capture_state', failure));
+  expect(screen.getByText('Paused')).toBeInTheDocument();
+  expect(await screen.findByRole('alert')).toHaveTextContent('input source disconnected');
+  fireEvent.change(screen.getByPlaceholderText('e.g. My MIDI Controller'), { target: { value: 'My controller' } });
+  bridge.app.SaveProfile.mockRejectedValueOnce('Disk full');
+  fireEvent.click(screen.getByRole('button', { name: 'Save Profile' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Disk full');
+  act(() => bridge.emit('capture_state', { ...failure, revision: 7 }));
+  expect(screen.getByRole('alert')).toHaveTextContent('Disk full');
+  act(() => bridge.emit('recording_control_added', [], 5));
+  expect(screen.getByText('1 controls recorded')).toBeInTheDocument();
+  expect(screen.getByPlaceholderText('e.g. My MIDI Controller')).toHaveValue('My controller');
+  bridge.app.SaveProfile.mockResolvedValueOnce(undefined);
+  fireEvent.click(screen.getByRole('button', { name: 'Save Profile' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  expect(bridge.app.SaveProfile).toHaveBeenLastCalledWith(expect.objectContaining({ name: 'My controller', deviceId: 'Keyboard', controls: [{ ...finalControl, name: 'Mod wheel' }] }));
+  expect(bridge.app.BeginRecordingProfile).toHaveBeenCalledOnce();
+  expect(bridge.app.SetCapture).not.toHaveBeenCalled();
+  expect(screen.getByText('Paused')).toBeInTheDocument();
+});
+
+it('ends a paused recording once through native dialog cancellation and keeps restored state', async () => {
+  HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  const paused = { initialized: true, available: true, error: '', recordingError: '', recordingSession: 0, capturing: false, recording: false, revision: 0 };
+  bridge.app.GetCaptureState.mockResolvedValue(paused);
+  bridge.app.GetDevices.mockResolvedValue([{ Name: 'Keyboard', DeviceID: 0 }]);
+  bridge.app.BeginRecordingProfile.mockImplementation(async () => {
+    const state = { ...paused, capturing: true, recording: true, recordingSession: 1, revision: 1 };
+    bridge.app.GetCaptureState.mockResolvedValue(state);
+    bridge.emit('capture_state', state);
+    return state;
+  });
+  bridge.app.StopRecordingSession.mockImplementation(async () => {
+    const state = { ...paused, revision: 2 };
+    bridge.app.GetCaptureState.mockResolvedValue(state);
+    bridge.emit('capture_state', state);
+    return [];
+  });
+  render(<App />);
+  await screen.findByText('Keyboard');
+  fireEvent.click(screen.getByTitle('Record a device profile'));
+  fireEvent.click(await screen.findByRole('button', { name: 'Resume & Record' }));
+  await screen.findByRole('button', { name: 'Done Recording' });
+  const dialog = screen.getByRole('dialog');
+  fireEvent(dialog, new Event('cancel', { cancelable: true }));
+  fireEvent(dialog, new Event('close')); // Some native dialog sequences can also deliver close.
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  expect(bridge.app.StopRecordingSession).toHaveBeenCalledOnce();
+  expect(screen.getByText('Paused')).toBeInTheDocument();
+});
+
+it('opens a fresh recording after a prior source-loss session was dismissed', async () => {
+  HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  bridge.app.GetCaptureState.mockResolvedValue({ initialized: true, available: true, error: '', recordingError: 'Recording ended: input source disconnected.', recordedControls: [], capturing: false, recording: false, revision: 6, recordingSession: 5 });
+  bridge.app.GetDevices.mockResolvedValue([{ Name: 'Keyboard', DeviceID: 0 }]);
+  render(<App />);
+  await screen.findByText('Keyboard');
+  fireEvent.click(screen.getByTitle('Record a device profile'));
+  expect(await screen.findByRole('button', { name: 'Resume & Record' })).toBeEnabled();
+  expect(screen.queryByPlaceholderText('e.g. My MIDI Controller')).not.toBeInTheDocument();
+});
+
+
+it('offers already-owned virtual and spy inputs by their canonical capture IDs', async () => {
+  HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  bridge.app.GetDevices.mockResolvedValue([{ Name: 'MIDIScout', DeviceID: 0 }, { Name: 'Output only', DeviceID: 1 }]);
+  bridge.app.GetRecordingSources.mockResolvedValue(['MIDIScout (Virtual)', 'MIDIScout Spy: Target']);
+  bridge.app.BeginRecordingProfile.mockRejectedValueOnce('Fixture stops before recording');
+  bridge.app.IsVirtualDestinationEnabled.mockResolvedValue(true);
+  bridge.app.GetSpyingOutputs.mockResolvedValue(['Target']);
+  render(<App />);
+  await waitFor(() => expect(bridge.app.GetSpyingOutputs).toHaveBeenCalled());
+  fireEvent.click(screen.getByTitle('Record a device profile'));
+  expect(await screen.findByRole('option', { name: 'MIDIScout (Virtual)' })).toHaveValue('MIDIScout (Virtual)');
+  expect(screen.getByRole('option', { name: 'MIDIScout Spy: Target' })).toHaveValue('MIDIScout Spy: Target');
+  expect(screen.queryByRole('option', { name: 'MIDIScout' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('option', { name: 'Output only' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Start Recording' }));
+  await screen.findByRole('alert');
+  expect(bridge.app.BeginRecordingProfile).toHaveBeenCalledWith('MIDIScout (Virtual)');
+});
+
+
+it('does not terminate an acknowledged active session during StrictMode modal setup', async () => {
+  HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  bridge.app.GetCaptureState.mockResolvedValue({ initialized: true, available: true, error: '', recordingError: '', recordingSession: 1, capturing: true, recording: true, revision: 1 });
+  render(<StrictMode><App /></StrictMode>);
+  await screen.findByText('Capturing');
+  fireEvent.click(screen.getByTitle('Record a device profile'));
+  await screen.findByRole('button', { name: 'Done Recording' });
+  expect(bridge.app.StopRecordingSession).not.toHaveBeenCalled();
+});
+
+
+it('distinguishes failed recording-input reads from a confirmed empty list and retries', async () => {
+  HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  bridge.app.GetRecordingSources.mockRejectedValueOnce('Input query unavailable');
+  bridge.app.GetRecordingSources.mockResolvedValueOnce([]);
+  render(<App />);
+  await screen.findByText('Capturing');
+  fireEvent.click(screen.getByTitle('Record a device profile'));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Input query unavailable');
+  expect(screen.getByRole('button', { name: 'Start Recording' })).toBeDisabled();
+  expect(screen.queryByText('No recording inputs available')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Retry inputs' }));
+  expect(await screen.findByText('No recording inputs available')).toBeInTheDocument();
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Start Recording' })).toBeDisabled();
+});
+
+it('hydrates profiles and routing after acknowledged initialization rather than retaining early empty reads', async () => {
+  localStorage.setItem('midiscout-app-mode', JSON.stringify('emulate'));
+  const pending = { initialized: false, available: false, error: '', recordingError: '', recordingSession: 0, capturing: false, recording: false, revision: 0 };
+  bridge.app.GetCaptureState.mockResolvedValue(pending);
+  bridge.app.ListProfiles.mockResolvedValue([{ id: 'saved', name: 'Saved profile', controls: [] }]);
+  bridge.app.IsVirtualDestinationEnabled.mockResolvedValue(true);
+  bridge.app.IsVirtualOutputEnabled.mockResolvedValue(true);
+  bridge.app.GetOutputPorts.mockResolvedValue(['Ready output']);
+  bridge.app.GetSpyingOutputs.mockResolvedValue(['Ready output']);
+  render(<App />);
+  await screen.findByText('Capture unknown');
+  expect(bridge.app.ListProfiles).not.toHaveBeenCalled();
+  expect(bridge.app.GetOutputPorts).not.toHaveBeenCalled();
+  // Profile service is ready independently of MIDI enumeration.
+  act(() => bridge.emit('capture_state', { ...pending, initialized: true, revision: 1 }));
+  expect(await screen.findByText('Saved profile')).toBeInTheDocument();
+  expect(bridge.app.GetOutputPorts).not.toHaveBeenCalled();
+  act(() => bridge.emit('capture_state', { ...pending, initialized: true, available: true, capturing: true, revision: 2 }));
+  expect(await screen.findByText('Capturing')).toBeInTheDocument();
+  await waitFor(() => expect(bridge.app.GetSpyingOutputs).toHaveBeenCalled());
+  expect(bridge.app.IsVirtualDestinationEnabled).toHaveBeenCalled();
+  expect(bridge.app.IsVirtualOutputEnabled).toHaveBeenCalled();
+  expect(bridge.app.GetOutputPorts).toHaveBeenCalled();
+});
+
+it('does not overwrite a live routing acknowledgement with an older startup snapshot', async () => {
+  let resolveSnapshot!: (enabled: boolean) => void;
+  bridge.app.IsVirtualDestinationEnabled.mockImplementationOnce(() => new Promise((resolve) => { resolveSnapshot = resolve; }));
+  render(<App />);
+  await waitFor(() => expect(bridge.app.IsVirtualDestinationEnabled).toHaveBeenCalledOnce());
+  act(() => bridge.emit('virtual_enabled', true));
+  await act(async () => resolveSnapshot(false));
+  expect(screen.getByLabelText('Act as destination for other programs')).toBeChecked();
+});
+
+it.each(['flat', 'grouped'])('keeps the actual recording source after source loss and refreshed options in %s view', async (view) => {
+  localStorage.setItem('midiscout-view-mode', JSON.stringify(view));
+  HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  const initial = { initialized: true, available: true, error: '', recordingError: '', recordingSession: 0, capturing: false, recording: false, revision: 0 };
+  bridge.app.GetCaptureState.mockResolvedValue(initial);
+  bridge.app.GetDevices.mockResolvedValue([{ Name: 'Keyboard', DeviceID: 0 }]);
+  bridge.app.GetRecordingSources.mockResolvedValue(['Keyboard', 'Replacement']);
+  bridge.app.BeginRecordingProfile.mockResolvedValue({ ...initial, capturing: true, recording: true, recordingSession: 1, revision: 1 });
+  bridge.app.SaveProfile.mockResolvedValue(undefined);
+  render(<App />);
+  await screen.findByText('Paused');
+  fireEvent.click(screen.getByTitle('Record a device profile'));
+  fireEvent.click(await screen.findByRole('button', { name: 'Resume & Record' }));
+  await screen.findByRole('button', { name: 'Done Recording' });
+  expect(bridge.app.BeginRecordingProfile).toHaveBeenCalledWith('Keyboard');
+  const control = { id: 'cc-1', name: 'Modulation', controlType: 'CC', channel: 1, number: 1, minValue: 10, maxValue: 120, defaultValue: 10 };
+  bridge.app.GetRecordingSources.mockResolvedValue(['Replacement']);
+  await act(async () => {
+    bridge.emit('connected_devices', { Replacement: true });
+    bridge.emit('capture_state', { ...initial, recordingSession: 1, revision: 2, recordingError: 'Input source disconnected', recordedControls: [control] });
+  });
+  await waitFor(() => expect(bridge.app.GetRecordingSources.mock.calls.length).toBeGreaterThanOrEqual(2));
+  fireEvent.change(await screen.findByPlaceholderText('e.g. My MIDI Controller'), { target: { value: 'Original keyboard' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save Profile' }));
+  await waitFor(() => expect(bridge.app.SaveProfile).toHaveBeenCalledOnce());
+  expect(bridge.app.SaveProfile).toHaveBeenCalledWith(expect.objectContaining({ deviceId: 'Keyboard', controls: [control] }));
+});
+
+it('hydrates devices after an early guarded empty read during startup', async () => {
+  const initial = { initialized: true, available: true, error: '', recordingError: '', recordingSession: 0, capturing: false, recording: false, revision: 0 };
+  let ready = false;
+  const pending = { ...initial, available: false, revision: 1 };
+  bridge.app.GetCaptureState.mockResolvedValue(pending);
+  bridge.app.GetDevices.mockImplementation(async () => ready ? [{ Name: 'Startup Keyboard', DeviceID: 0 }] : []);
+  // Scout has already emitted topology, but RetryCaptureStartup has not yet
+  // published Available. GetDevices currently returns [] while captureStarting.
+  bridge.emit('connected_devices', { 'Startup Keyboard': true });
+  render(<App />);
+  await screen.findByText('Capture unknown');
+  await waitFor(() => expect(bridge.app.GetDevices).toHaveBeenCalledOnce());
+  ready = true;
+  act(() => bridge.emit('capture_state', { ...initial, capturing: true, revision: 2 }));
+  await screen.findByText('Capturing');
+  expect(await screen.findByText('Startup Keyboard')).toBeInTheDocument();
+});
+
+
+it('adopts an active recording by its acknowledged source instead of the first available option', async () => {
+  HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  const active = { initialized: true, available: true, error: '', recordingError: '', recordingSession: 9, recordingDeviceId: 'Actual Keyboard', capturing: true, recording: true, revision: 9 };
+  bridge.app.GetCaptureState.mockResolvedValue(active);
+  bridge.app.GetRecordingSources.mockResolvedValue(['Arbitrary first option', 'Actual Keyboard']);
+  const control = { id: 'cc-1', name: 'Modulation', controlType: 'CC', channel: 1, number: 1, minValue: 10, maxValue: 120, defaultValue: 10 };
+  bridge.app.StopRecordingSession.mockImplementation(async () => {
+    bridge.app.GetCaptureState.mockResolvedValue({ ...active, recording: false, revision: 10 });
+    return [control];
+  });
+  bridge.app.SaveProfile.mockResolvedValue(undefined);
+  render(<App />);
+  await screen.findByText('Capturing');
+  fireEvent.click(screen.getByTitle('Record a device profile'));
+  expect(await screen.findByText('Actual Keyboard', { selector: 'span.font-medium' })).toBeInTheDocument();
+  act(() => bridge.emit('recording_control_added', [control], 9));
+  fireEvent.click(screen.getByRole('button', { name: 'Done Recording' }));
+  fireEvent.change(await screen.findByPlaceholderText('e.g. My MIDI Controller'), { target: { value: 'Adopted session' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save Profile' }));
+  await waitFor(() => expect(bridge.app.SaveProfile).toHaveBeenCalledWith(expect.objectContaining({ deviceId: 'Actual Keyboard' })));
+  expect(bridge.app.StopRecordingSession).toHaveBeenCalledWith(9);
+});
+
+it('lets live topology supersede a readiness retry even when the first empty read resolves late', async () => {
+  const initial = { initialized: true, available: false, error: '', recordingError: '', recordingSession: 0, capturing: false, recording: false, revision: 1 };
+  bridge.app.GetCaptureState.mockResolvedValue(initial);
+  let first!: (devices: unknown[]) => void;
+  let second!: (devices: unknown[]) => void;
+  bridge.app.GetDevices.mockImplementationOnce(() => new Promise((resolve) => { first = resolve; }));
+  bridge.app.GetDevices.mockImplementationOnce(() => new Promise((resolve) => { second = resolve; }));
+  render(<App />);
+  await screen.findByText('Capture unknown');
+  act(() => bridge.emit('capture_state', { ...initial, available: true, capturing: true, revision: 2 }));
+  await act(async () => first([]));
+  await waitFor(() => expect(bridge.app.GetDevices).toHaveBeenCalledTimes(2));
+  act(() => bridge.emit('connected_devices', { 'Live Keyboard': true }));
+  await act(async () => second([{ Name: 'Stale startup keyboard', DeviceID: 0 }]));
+  expect(screen.getByText('Live Keyboard')).toBeInTheDocument();
+  expect(screen.queryByText('Stale startup keyboard')).not.toBeInTheDocument();
 });

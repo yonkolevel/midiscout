@@ -27,6 +27,7 @@ func TestWailsEmitterAddsExactHexOnlyToGUIPayload(t *testing.T) {
 			}}
 			var recorded *devices.MIDIMessage
 			emitter.SetOnMidiMessage(func(m *devices.MIDIMessage) { recorded = m; emitter.SetOnMidiMessage(nil) })
+			emitter.MIDIAdmission()(msg)
 			emitter.Emit("midi_message", msg)
 			if recorded != msg {
 				t.Fatal("recording callback must receive original normalized message")

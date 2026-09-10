@@ -260,6 +260,13 @@ func (s *Scout) createMessageHandler(deviceID string) func(msg midi.Message, tim
 			return
 		}
 
+		// Snapshot desktop recording ownership at admission, before any store/group
+		// emission can delay this packet. Public MIDI/group delivery order is unchanged.
+		var record func(*MIDIMessage)
+		if observer, ok := s.emitter.(interface{ MIDIAdmission() func(*MIDIMessage) }); ok {
+			record = observer.MIDIAdmission()
+		}
+
 		var bt []byte
 		var ch, key, vel, pressure uint8
 		var relative int16
@@ -329,6 +336,9 @@ func (s *Scout) createMessageHandler(deviceID string) func(msg midi.Message, tim
 
 		midiMsg.OriginalPacket = string(msg)
 		trimmedIDs := s.DataStore.AddMessage(midiMsg)
+		if record != nil {
+			record(&midiMsg)
+		}
 		eventStore.ProcessMessage(midiMsg)
 		s.emitter.Emit("midi_message", &midiMsg)
 
@@ -370,6 +380,7 @@ func (s *Scout) EnableVirtualDestination() (err error) {
 	s.VirtualIn = virtualIn
 	s.IsVirtualEnabled = true
 	s.lifecycle.virtualStop = stop
+	s.reconcileInputSources()
 	notice = s.resourceStateNotice("destination", "virtual_enabled", true)
 	return nil
 }
@@ -399,7 +410,7 @@ func (s *Scout) disableVirtualDestination() []deviceNotice {
 	if err != nil {
 		notices = append(notices, deviceNotice{err: fmt.Errorf("close virtual MIDI destination: %w", err)})
 	}
-	return notices
+	return append(notices, s.reconcileInputSources()...)
 }
 
 // GetOutputPorts returns a list of available MIDI output port names (excluding our own virtual ports)
@@ -478,6 +489,7 @@ func (s *Scout) SpyOnOutput(outputName string) (err error) {
 	}
 	spy.stopFunc = stop
 	s.OutputSpies[outputName] = spy
+	s.reconcileInputSources()
 	notice = s.resourceStateNotice("spy:"+outputName, "spy_started", outputName)
 	return nil
 }
@@ -514,7 +526,8 @@ func (s *Scout) unspyOutput(outputName string) []deviceNotice {
 	}
 	spy.sendLock.Unlock()
 	delete(s.OutputSpies, outputName)
-	return append(notices, deviceNotice{info: "Stopped spying on output: " + outputName}, s.resourceStateNotice("spy:"+outputName, "spy_stopped", outputName))
+	notices = append(notices, deviceNotice{info: "Stopped spying on output: " + outputName}, s.resourceStateNotice("spy:"+outputName, "spy_stopped", outputName))
+	return append(notices, s.reconcileInputSources()...)
 }
 
 // GetSpyingOutputs returns the list of outputs currently being spied on.
