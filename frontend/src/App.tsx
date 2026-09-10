@@ -3,6 +3,7 @@ import './App.css';
 import FiltersBar from './components/FiltersBar';
 import SideNav from './components/SideNav';
 import Toolbar from './components/Toolbar';
+import ConfirmCaptureDialog from './components/ConfirmCaptureDialog';
 import DetailPanel from './components/DetailPanel';
 import { EventsDisplay } from './components/events';
 import { EventsEmit, EventsOn } from '../wailsjs/runtime';
@@ -31,6 +32,7 @@ import FeedbackModal from './components/FeedbackModal';
 import EmulationView from './components/emulation/EmulationView';
 import RecordProfileModal from './components/emulation/RecordProfileModal';
 import posthog from 'posthog-js';
+import { blocksStreamKeyboard } from './utils/keyboardScope';
 import { useSelection } from './hooks/useSelection';
 import { useLocalStorage } from './hooks/useLocalStorage';
 import { useGroupedEvents } from './hooks/useGroupedEvents';
@@ -51,9 +53,11 @@ function App() {
   const [viewMode, setViewMode] = useLocalStorage<ViewMode>('midiscout-view-mode', 'grouped');
   const [appMode, setAppMode] = useLocalStorage<AppMode>('midiscout-app-mode', 'monitor');
   const selection = useSelection();
-  const eventSelection = useSelection<string>();
   const groupedEvents = useGroupedEvents();
+  const retainedEventIds = useMemo(() => groupedEvents.events.map((event) => event.id), [groupedEvents.events]);
+  const eventSelection = useSelection<string>(retainedEventIds);
   const profilesHook = useProfiles();
+  const [captureConfirmation, setCaptureConfirmation] = useState<{ kind: 'delete'; ids: number[] } | { kind: 'clear' } | null>(null);
   const [showRecordModal, setShowRecordModal] = useState(false);
 
   const [recordingSources, setRecordingSources] = useState<string[]>([]);
@@ -108,7 +112,7 @@ function App() {
     setMidiMessages((messages) => [...messages, message]);
   }, []);
 
-  const clearMessageSelection = selection.clearSelection;
+  const removeMessageSelection = selection.removeIds;
 
   // Handle trimmed messages from backend (when max limit is reached)
   const handleMessagesTrimmed = useCallback((trimmedIds: number[]) => {
@@ -116,8 +120,8 @@ function App() {
     const idSet = new Set(trimmedIds);
     setMidiMessages((messages) => messages.filter((m) => !idSet.has(m.ID)));
     // Also clear selection for trimmed messages
-    clearMessageSelection();
-  }, [clearMessageSelection]);
+    removeMessageSelection(trimmedIds);
+  }, [removeMessageSelection]);
 
   useEffect(() => {
     let active = true;
@@ -293,15 +297,42 @@ function App() {
     }
   }, []);
 
-  const handleDeleteSelected = useCallback(() => {
-    if (selection.selectedIds.length === 0) return;
+  const activeSelectedIds = useMemo(() => {
+    if (appMode !== 'monitor' || viewMode !== 'flat') return [];
+    const visibleIds = new Set(visibleMessages.map((message) => message.ID));
+    return selection.selectedIds.filter((id) => visibleIds.has(id));
+  }, [appMode, viewMode, visibleMessages, selection.selectedIds]);
 
-    EventsEmit('delete_messages', selection.selectedIds);
-    setMidiMessages((messages) =>
-      messages.filter((m) => !selection.selectedIds.includes(m.ID))
-    );
-    selection.clearSelection();
-  }, [selection]);
+  const handleDeleteSelected = useCallback(() => {
+    if (activeSelectedIds.length === 0 || captureConfirmation) return;
+    setCaptureConfirmation({ kind: 'delete', ids: activeSelectedIds });
+  }, [activeSelectedIds, captureConfirmation]);
+
+  const confirmedIds = useMemo(() => {
+    if (captureConfirmation?.kind !== 'delete') return [];
+    const retained = new Set(midiMessages.map((message) => message.ID));
+    return captureConfirmation.ids.filter((id) => retained.has(id));
+  }, [captureConfirmation, midiMessages]);
+
+  const confirmCaptureMutation = () => {
+    if (appMode !== 'monitor') return;
+    if (captureConfirmation?.kind === 'delete' && viewMode === 'flat' && confirmedIds.length) {
+      EventsEmit('delete_messages', confirmedIds);
+      const removed = new Set(confirmedIds);
+      setMidiMessages((messages) => messages.filter((message) => !removed.has(message.ID)));
+      selection.removeIds(confirmedIds);
+      if (detailMessage && removed.has(detailMessage.ID)) setDetailMessage(null);
+    } else if (captureConfirmation?.kind === 'clear') {
+      EventsEmit('clear_messages');
+      setMidiMessages([]);
+      groupedEvents.clearEvents();
+      selection.clearSelection();
+      eventSelection.clearSelection();
+      setDetailMessage(null);
+      setDetailEvent(null);
+    }
+    setCaptureConfirmation(null);
+  };
 
   const handleToggleFavorite = useCallback((deviceId: string) => {
     setFavorites((prev) =>
@@ -320,13 +351,6 @@ function App() {
     setDetailEvent(event);
     setDetailMessage(null);
   }, []);
-
-  const handleEventToggleSelection = useCallback(
-    (id: string, event?: React.MouseEvent) => {
-      eventSelection.toggleSelection(id, event);
-    },
-    [eventSelection]
-  );
 
   const handleExportJSON = useCallback(async () => {
     try {
@@ -352,36 +376,26 @@ function App() {
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key === 'a') {
+      if (appMode !== 'monitor' || blocksStreamKeyboard(e)) return;
+      if (viewMode === 'flat' && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'a') {
         e.preventDefault();
-        if (viewMode === 'flat') {
-          selection.selectAll(visibleMessages);
-        }
-        // TODO: Add selectAll for grouped events
+        selection.selectAll(visibleMessages);
       }
       if (e.key === 'Escape') {
-        selection.clearSelection();
-        eventSelection.clearSelection();
+        if (viewMode === 'flat') selection.clearSelection();
+        else eventSelection.clearSelection();
         setDetailMessage(null);
         setDetailEvent(null);
       }
-      if ((e.key === 'Delete' || e.key === 'Backspace') && selection.hasSelection) {
+      if (viewMode === 'flat' && (e.key === 'Delete' || e.key === 'Backspace') && activeSelectedIds.length > 0) {
         e.preventDefault();
         handleDeleteSelected();
-      }
-      if (e.key === 'Enter' && selection.hasSelection) {
-        e.preventDefault();
-        const firstSelectedId = selection.selectedIds[0];
-        const message = midiMessages.find((m) => m.ID === firstSelectedId);
-        if (message) {
-          setDetailMessage(message);
-        }
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [visibleMessages, selection, eventSelection, handleDeleteSelected, midiMessages, viewMode]);
+  }, [visibleMessages, selection, eventSelection, handleDeleteSelected, activeSelectedIds.length, viewMode, appMode]);
 
   return (
     <div id="App" className="h-screen bg-base-100">
@@ -418,7 +432,7 @@ function App() {
         </aside>
 
         {/* Main Content */}
-        <main className="flex flex-col h-screen overflow-hidden">
+        <main tabIndex={-1} className="flex flex-col h-screen overflow-hidden">
           {profilesHook.captureError && <div role="alert" className="text-error text-sm px-4 py-2">
             {profilesHook.captureError}
             <button className="btn btn-xs ml-2" onClick={profilesHook.retryCapture} disabled={profilesHook.capturePending}>Retry capture state</button>
@@ -429,19 +443,13 @@ function App() {
             isRecording={profilesHook.isRecording}
             onTogglePlay={profilesHook.setCapturing}
             onClearMessages={() => {
-              EventsEmit('clear_messages');
-              setMidiMessages([]);
-              groupedEvents.clearEvents();
-              selection.clearSelection();
-              eventSelection.clearSelection();
-              setDetailMessage(null);
-              setDetailEvent(null);
+              if (appMode === 'monitor') setCaptureConfirmation({ kind: 'clear' });
             }}
             onDeleteSelected={handleDeleteSelected}
             onExportJSON={handleExportJSON}
             onExportCSV={handleExportCSV}
-            hasSelection={selection.hasSelection}
-            selectionCount={selection.selectedIds.length}
+            hasSelection={activeSelectedIds.length > 0}
+            selectionCount={activeSelectedIds.length}
             connectedDevices={midiDevices.length}
             totalDevices={midiDevices.length}
             messageCount={midiMessages.length}
@@ -461,13 +469,13 @@ function App() {
                 viewMode={viewMode}
                 groupedEvents={groupedEvents.events}
                 selectedEventIds={eventSelection.selectedIds}
-                onToggleEventSelection={handleEventToggleSelection}
+                onEventSelectionChange={eventSelection.setSelectedIds}
                 onEventDoubleClick={handleEventDoubleClick}
                 messages={midiMessages}
                 selectedDevice={selectedDevice}
                 filter={filter}
                 selectedMessageIds={selection.selectedIds}
-                onToggleMessageSelection={selection.toggleSelection}
+                onMessageSelectionChange={selection.setSelectedIds}
                 onMessageDoubleClick={handleRowDoubleClick}
               />
 
@@ -508,6 +516,19 @@ function App() {
       </div>
 
       <FeedbackModal />
+
+      {captureConfirmation && (
+        <ConfirmCaptureDialog
+          title={captureConfirmation.kind === 'delete' ? 'Delete selected messages?' : 'Clear capture history?'}
+          description={captureConfirmation.kind === 'delete'
+            ? `${confirmedIds.length} selected retained message${confirmedIds.length === 1 ? '' : 's'} in Monitor / Messages will be deleted. This cannot be undone.`
+            : `All capture history: ${midiMessages.length} retained message${midiMessages.length === 1 ? '' : 's'} and ${groupedEvents.events.length} groups across all devices and filters. Includes messages arriving before confirmation. Saved profiles are not affected. This cannot be undone.`}
+          confirmLabel={captureConfirmation.kind === 'delete' ? 'Delete messages' : 'Clear capture history'}
+          disabled={captureConfirmation.kind === 'delete' && confirmedIds.length === 0}
+          onConfirm={confirmCaptureMutation}
+          onCancel={() => setCaptureConfirmation(null)}
+        />
+      )}
 
       {showRecordModal && (
         <RecordProfileModal

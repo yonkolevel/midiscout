@@ -1,9 +1,17 @@
-import { useState, useCallback, useMemo } from 'react';
-import { MIDIMessage } from '../types';
+import { useState, useCallback, useMemo, useEffect } from 'react';
 
 // Generic selection hook that works with any ID type
-export function useSelection<T = number>() {
+export function useSelection<T = number>(retainedIds?: T[]) {
   const [selectedIds, setSelectedIds] = useState<T[]>([]);
+
+  useEffect(() => {
+    if (!retainedIds) return;
+    const retained = new Set(retainedIds);
+    setSelectedIds((prev) => {
+      const next = prev.filter((id) => retained.has(id));
+      return next.length === prev.length ? prev : next;
+    });
+  }, [retainedIds]);
 
   const toggleSelection = useCallback((id: T, event?: React.MouseEvent) => {
     setSelectedIds((prev) => {
@@ -23,6 +31,11 @@ export function useSelection<T = number>() {
     setSelectedIds([]);
   }, []);
 
+  const removeIds = useCallback((ids: T[]) => {
+    const removed = new Set(ids);
+    setSelectedIds((prev) => prev.filter((id) => !removed.has(id)));
+  }, []);
+
   const isSelected = useCallback(
     (id: T) => selectedIds.includes(id),
     [selectedIds]
@@ -32,6 +45,8 @@ export function useSelection<T = number>() {
 
   return {
     selectedIds,
+    removeIds,
+    setSelectedIds,
     toggleSelection,
     selectAll,
     clearSelection,

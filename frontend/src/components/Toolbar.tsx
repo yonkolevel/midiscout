@@ -253,6 +253,7 @@ const Toolbar: React.FunctionComponent<IToolbarProps> = ({
           className="toolbar-btn"
           onClick={onClearMessages}
           title="Clear all messages"
+          disabled={appMode !== 'monitor'}
         >
           <ClearIcon />
         </button>

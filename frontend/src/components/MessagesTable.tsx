@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { useMemo } from 'react';
 import { Filter, MIDIMessage, MessageType } from '../types';
+import { useRowNavigation } from '../hooks/useRowNavigation';
 import { useTableSort } from '../hooks/useTableSort';
 import SortableHeader from './table/SortableHeader';
 
@@ -9,7 +10,7 @@ interface IMessagesTableProps {
   selectedDevice?: string;
   filter?: Filter;
   selectedIds: number[];
-  onToggleSelection: (id: number) => void;
+  onSelectionChange: (ids: number[]) => void;
   onRowDoubleClick?: (message: MIDIMessage) => void;
 }
 
@@ -87,7 +88,7 @@ const MessagesTable: React.FunctionComponent<IMessagesTableProps> = ({
   selectedDevice,
   filter,
   selectedIds,
-  onToggleSelection,
+  onSelectionChange,
   onRowDoubleClick,
 }) => {
   // Filter messages
@@ -112,10 +113,15 @@ const MessagesTable: React.FunctionComponent<IMessagesTableProps> = ({
     'desc'
   );
 
+  const rowProps = useRowNavigation(sortedData.map((row) => row.ID), selectedIds, onSelectionChange, (id) => {
+    const message = sortedData.find((row) => row.ID === id);
+    if (message) onRowDoubleClick?.(message);
+  });
+
   return (
     <div className="flex-1 overflow-hidden">
       <div className="h-full overflow-auto">
-        <table className="w-full">
+        <table role="grid" aria-label="Messages" aria-multiselectable="true" className="w-full">
           <thead className="sticky top-0 bg-base-100 z-10">
             <tr className="border-b border-subtle">
               <th className="table-header-cell w-8"></th>
@@ -157,11 +163,10 @@ const MessagesTable: React.FunctionComponent<IMessagesTableProps> = ({
               return (
                 <tr
                   key={row.ID}
-                  className={`table-row-tight cursor-pointer ${
+                  {...rowProps(row.ID)}
+                  className={`table-row-tight cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary focus-visible:-outline-offset-2 ${
                     isSelected ? 'table-row-selected' : ''
                   }`}
-                  onClick={() => onToggleSelection(row.ID)}
-                  onDoubleClick={() => onRowDoubleClick?.(row)}
                 >
                   <td className="table-cell w-8">
                     <span className={`status-dot ${ColorsByNoteType[row.Type]}`} />

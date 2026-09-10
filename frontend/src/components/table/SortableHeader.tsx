@@ -47,12 +47,12 @@ const SortableHeader: React.FC<SortableHeaderProps> = ({
   return (
     <th
       className={`table-header-cell ${className}`}
-      onClick={() => onSort(column)}
+      aria-sort={isActive ? direction === 'asc' ? 'ascending' : 'descending' : 'none'}
     >
-      <div className="flex items-center">
+      <button className="flex items-center w-full focus-visible:outline focus-visible:outline-primary" onClick={() => onSort(column)}>
         {label}
         <SortIcon direction={direction} active={isActive} />
-      </div>
+      </button>
     </th>
   );
 };

@@ -139,3 +139,14 @@ describe('useSelection', () => {
     });
   });
 });
+
+it('drops unavailable group identities without disturbing retained selections or resurrecting removed IDs', () => {
+  const { result, rerender } = renderHook(({ retained }) => useSelection<string>(retained), { initialProps: { retained: ['first', 'second'] } });
+  act(() => result.current.selectAll([{ id: 'first' }, { id: 'second' }]));
+  rerender({ retained: ['second', 'new'] });
+  expect(result.current.selectedIds).toEqual(['second']);
+  rerender({ retained: ['first', 'second', 'new'] });
+  expect(result.current.selectedIds).toEqual(['second']);
+  rerender({ retained: [] });
+  expect(result.current.selectedIds).toEqual([]);
+});

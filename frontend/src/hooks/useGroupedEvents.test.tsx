@@ -12,6 +12,7 @@ vi.mock('posthog-js', () => ({ default: {
 let bridge: ReturnType<typeof createWailsBridge>;
 let frames: Map<number, FrameRequestCallback>;
 beforeEach(() => {
+  HTMLDialogElement.prototype.showModal = function () { this.open = true; };
   localStorage.clear();
   localStorage.setItem('midiscout-view-mode', JSON.stringify('grouped'));
   bridge = createWailsBridge();
@@ -93,6 +94,8 @@ it('invalidates a queued frame on clear and ignores late completion from the old
   emit(1);
   const staleFrame = [...frames.values()][0];
   fireEvent.click(screen.getByTitle('Clear all messages'));
+  expect(frames.size).toBe(1); // Opening confirmation must not clear capture.
+  fireEvent.click(screen.getByRole('button', { name: 'Clear capture history' }));
   expect(frames.size).toBe(0);
   emit(2); // Completion for a removed subject must not recreate it.
   act(() => bridge.emit('midi_event_start', { ...notePackets[0].payload, id: 'new-note', note: 62 }));
@@ -166,4 +169,23 @@ it.each([false, true])('retains all samples beyond the backend cap; terminal alr
   expect(screen.getByText('Data Points (106)')).toBeInTheDocument();
   expect(screen.getByText('Peak').parentElement).toHaveTextContent('127');
   expect(screen.getByText('Min').parentElement).toHaveTextContent('0');
+});
+
+it('inspects a keyboard-focused Event and keeps raw deletion unavailable', async () => {
+  await mount();
+  emit(0);
+  flush();
+  const row = screen.getByText('C4').closest('tr')!;
+  fireEvent.click(row);
+  fireEvent.keyDown(row, { key: 'a', metaKey: true });
+  expect(row).toHaveAttribute('aria-selected', 'true');
+  fireEvent.keyDown(row, { key: 'Enter' });
+  expect(screen.getByRole('button', { name: 'Event Details' })).toBeInTheDocument();
+  fireEvent.keyDown(row, { key: 'Delete' });
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  expect(bridge.runtime.EventsEmit).not.toHaveBeenCalledWith('delete_messages', expect.anything());
+  emit(1);
+  flush();
+  expect(row).toHaveFocus();
+  expect(row).toHaveAttribute('aria-selected', 'true');
 });

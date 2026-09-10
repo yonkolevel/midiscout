@@ -1,4 +1,5 @@
 import { StrictMode } from 'react';
+import userEvent from '@testing-library/user-event';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { EventsOn } from '../wailsjs/runtime';
@@ -19,6 +20,7 @@ const subscriptions = [
 ];
 
 beforeEach(() => {
+  HTMLDialogElement.prototype.showModal = function () { this.open = true; };
   localStorage.clear();
   localStorage.setItem('midiscout-view-mode', JSON.stringify('flat'));
   bridge = createWailsBridge();
@@ -467,4 +469,158 @@ it('lets live topology supersede a readiness retry even when the first empty rea
   await act(async () => second([{ Name: 'Stale startup keyboard', DeviceID: 0 }]));
   expect(screen.getByText('Live Keyboard')).toBeInTheDocument();
   expect(screen.queryByText('Stale startup keyboard')).not.toBeInTheDocument();
+});
+
+it.each(['input', 'textarea', 'select', 'contenteditable', 'composition', 'prevented', 'modal'])('leaves native %s keyboard events alone with a selected message', async (scope) => {
+  const { container } = render(<App />);
+  receiveNote();
+  await screen.findByText('Capturing');
+  fireEvent.click(screen.getByText('Note 60, Vel 100'));
+  const host = document.createElement(scope === 'modal' ? 'dialog' : 'div');
+  if (scope === 'modal') host.setAttribute('open', '');
+  if (scope === 'contenteditable') host.setAttribute('contenteditable', 'true');
+  const target = document.createElement(['input', 'textarea', 'select'].includes(scope) ? scope : 'span');
+  host.append(target);
+  container.append(host);
+  for (const init of [{ key: 'a', metaKey: true }, { key: 'a', ctrlKey: true }, { key: 'Backspace' }, { key: 'Delete' }, { key: 'Escape' }, { key: 'Enter' }]) {
+    const event = new KeyboardEvent('keydown', { ...init, bubbles: true, cancelable: true, isComposing: scope === 'composition' });
+    if (scope === 'prevented') event.preventDefault();
+    fireEvent(target, event);
+    expect(event.defaultPrevented).toBe(scope === 'prevented');
+  }
+  expect(bridge.runtime.EventsEmit).not.toHaveBeenCalledWith('delete_messages', expect.anything());
+  expect(screen.getByTitle('Delete 1 selected')).toBeInTheDocument();
+  host.remove();
+});
+
+it.each(['Grouped view - Shows related MIDI events together', 'Emulate - Send MIDI using device profiles'])('does not act on hidden raw selection in %s', async (title) => {
+  render(<App />);
+  receiveNote();
+  await screen.findByText('Capturing');
+  fireEvent.click(screen.getByText('Note 60, Vel 100'));
+  fireEvent.click(screen.getByTitle(title));
+  fireEvent.keyDown(window, { key: 'Delete' });
+  fireEvent.keyDown(window, { key: 'a', metaKey: true });
+  expect(bridge.runtime.EventsEmit).not.toHaveBeenCalledWith('delete_messages', expect.anything());
+  expect(screen.queryByTitle('Delete 1 selected')).not.toBeInTheDocument();
+});
+
+it('confirms selected retained Messages, cancels without mutation and restores invoking focus', async () => {
+  render(<App />);
+  receiveNote();
+  await screen.findByText('Capturing');
+  fireEvent.click(screen.getByText('Note 60, Vel 100'));
+  const trigger = screen.getByTitle('Delete 1 selected');
+  trigger.focus();
+  fireEvent.click(trigger);
+  expect(screen.getByRole('dialog', { name: 'Delete selected messages?' })).toHaveTextContent('1 selected retained message in Monitor / Messages');
+  expect(bridge.runtime.EventsEmit).not.toHaveBeenCalledWith('delete_messages', expect.anything());
+  expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus();
+  fireEvent.keyDown(screen.getByRole('button', { name: 'Cancel' }), { key: 'Backspace' });
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  expect(trigger).toHaveFocus();
+  expect(bridge.runtime.EventsEmit).not.toHaveBeenCalledWith('delete_messages', expect.anything());
+  fireEvent.click(trigger);
+  fireEvent.click(screen.getByRole('button', { name: 'Delete messages' }));
+  expect(bridge.runtime.EventsEmit).toHaveBeenCalledWith('delete_messages', [42]);
+  expect(screen.queryByText('Note 60, Vel 100')).not.toBeInTheDocument();
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  expect(screen.getByRole('main')).toHaveFocus();
+});
+
+it('confirms clearing all capture history separately from saved profiles and disables it in Emulate', async () => {
+  render(<App />);
+  receiveNote();
+  await screen.findByText('Capturing');
+  const trigger = screen.getByTitle('Clear all messages');
+  trigger.focus();
+  fireEvent.click(trigger);
+  expect(screen.getByRole('dialog', { name: 'Clear capture history?' })).toHaveTextContent('1 retained message');
+  expect(screen.getByRole('dialog')).toHaveTextContent('Saved profiles are not affected');
+  fireEvent(screen.getByRole('dialog'), new Event('cancel', { cancelable: true }));
+  expect(trigger).toHaveFocus();
+  expect(bridge.runtime.EventsEmit).not.toHaveBeenCalledWith('clear_messages');
+  fireEvent.click(trigger);
+  fireEvent.click(screen.getByRole('button', { name: 'Clear capture history' }));
+  expect(bridge.runtime.EventsEmit).toHaveBeenCalledWith('clear_messages');
+  fireEvent.click(screen.getByTitle('Emulate - Send MIDI using device profiles'));
+  expect(screen.getByTitle('Clear all messages')).toBeDisabled();
+});
+
+it('prunes only unavailable IDs and never deletes a message arriving after confirmation opened', async () => {
+  render(<App />);
+  receiveNote();
+  await screen.findByText('Capturing');
+  fireEvent.click(screen.getByText('Note 60, Vel 100'));
+  act(() => bridge.emit('midi_messages_trimmed', [99]));
+  expect(screen.getByTitle('Delete 1 selected')).toBeInTheDocument();
+  fireEvent.click(screen.getByTitle('Delete 1 selected'));
+  act(() => {
+    bridge.emit('midi_messages_trimmed', [42]);
+    bridge.emit('midi_message', { ID: 43, Type: 'NoteOn', Channel: 1, Note: 62, Velocity: 80, DeviceID: 'Fixture Keyboard' });
+  });
+  expect(screen.getByRole('dialog')).toHaveTextContent('0 selected retained messages');
+  expect(screen.getByRole('button', { name: 'Delete messages' })).toBeDisabled();
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  fireEvent.keyDown(window, { key: 'Delete' });
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  expect(bridge.runtime.EventsEmit).not.toHaveBeenCalledWith('delete_messages', expect.anything());
+  expect(screen.getByText('Note 62, Vel 80')).toBeInTheDocument();
+});
+
+it('routes real row range selection and inspection through App without selecting incoming traffic', async () => {
+  render(<App />);
+  receiveNote();
+  await screen.findByText('Capturing');
+  act(() => bridge.emit('midi_message', { ID: 43, Type: 'NoteOn', Channel: 1, Note: 62, Velocity: 80, DeviceID: 'Fixture Keyboard' }));
+  const newer = screen.getByText('Note 62, Vel 80').closest('tr')!;
+  const older = screen.getByText('Note 60, Vel 100').closest('tr')!;
+  fireEvent.click(newer);
+  fireEvent.keyDown(newer, { key: 'ArrowDown', shiftKey: true });
+  expect(older).toHaveFocus();
+  expect(screen.getByTitle('Delete 2 selected')).toBeInTheDocument();
+  fireEvent.keyDown(older, { key: 'Enter' });
+  expect(screen.getByText('C4 (60)')).toBeInTheDocument();
+  act(() => bridge.emit('midi_message', { ID: 44, Type: 'NoteOn', Channel: 1, Note: 64, Velocity: 90, DeviceID: 'Fixture Keyboard' }));
+  expect(older).toHaveFocus();
+  fireEvent.keyDown(older, { key: 'Backspace' });
+  expect(screen.getByRole('dialog')).toHaveTextContent('2 selected retained messages');
+  fireEvent.click(screen.getByRole('button', { name: 'Delete messages' }));
+  expect(bridge.runtime.EventsEmit).toHaveBeenCalledWith('delete_messages', [43, 42]);
+  expect(screen.getByText('Note 64, Vel 90')).toBeInTheDocument();
+});
+
+it('does not offer or intercept deletion for a selection hidden by the active filter', async () => {
+  render(<App />);
+  receiveNote();
+  await screen.findByText('Capturing');
+  fireEvent.click(screen.getByText('Note 60, Vel 100'));
+  fireEvent.click(screen.getByTitle('SysEx'));
+  expect(screen.queryByTitle('Delete 1 selected')).not.toBeInTheDocument();
+  const event = new KeyboardEvent('keydown', { key: 'Delete', bubbles: true, cancelable: true });
+  fireEvent(window, event);
+  expect(event.defaultPrevented).toBe(false);
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  expect(bridge.runtime.EventsEmit).not.toHaveBeenCalledWith('delete_messages', expect.anything());
+  fireEvent.click(screen.getByTitle('All'));
+  expect(screen.getByTitle('Delete 1 selected')).toBeInTheDocument();
+});
+
+it('edits the actual recorded control name with native select-all and Backspace rather than deleting the stream (AE5)', async () => {
+  const user = userEvent.setup();
+  bridge.app.BeginRecordingProfile.mockResolvedValue({ initialized: true, available: true, error: '', recordingError: '', recordingSession: 1, recordingDeviceId: 'Keyboard', capturing: true, recording: true, revision: 1 });
+  render(<App />);
+  receiveNote();
+  await screen.findByText('Capturing');
+  fireEvent.click(screen.getByText('Note 60, Vel 100'));
+  fireEvent.click(screen.getByTitle('Record a device profile'));
+  fireEvent.click(await screen.findByRole('button', { name: 'Start Recording' }));
+  await screen.findByRole('button', { name: 'Done Recording' });
+  act(() => bridge.emit('recording_control_added', [{ id: 'cc-1', name: 'Mod wheel', controlType: 'CC', channel: 1, number: 1, minValue: 0, maxValue: 127, defaultValue: 0 }], 1));
+  const input = await screen.findByDisplayValue('Mod wheel');
+  await user.click(input);
+  await user.keyboard('{Control>}a{/Control}{Backspace}');
+  expect(input).toHaveValue('');
+  expect(screen.getByTitle('Delete 1 selected')).toBeInTheDocument();
+  expect(bridge.runtime.EventsEmit).not.toHaveBeenCalledWith('delete_messages', expect.anything());
 });

@@ -7,8 +7,7 @@ import { midiNoteToName, getCCName } from '../../utils/midiNames';
 interface GroupedEventRowProps {
   event: GroupedEvent;
   isSelected: boolean;
-  onSelect: () => void;
-  onDoubleClick: () => void;
+  rowProps: React.HTMLAttributes<HTMLTableRowElement> & { ref: (row: HTMLTableRowElement | null) => void };
 }
 
 const formatDuration = (ms: number): string => {
@@ -63,7 +62,7 @@ const getEventTextClass = (eventType: string): string => {
 };
 
 export const GroupedEventRow: React.FC<GroupedEventRowProps> = memo(
-  ({ event, isSelected, onSelect, onDoubleClick }) => {
+  ({ event, isSelected, rowProps }) => {
     const [isExpanded, setIsExpanded] = useState(false);
     const isActive = event.state === 'active';
 
@@ -96,11 +95,10 @@ export const GroupedEventRow: React.FC<GroupedEventRowProps> = memo(
     return (
       <>
         <tr
-          className={`cursor-pointer transition-colors hover:bg-base-200/50 ${
+          {...rowProps}
+          className={`cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary focus-visible:-outline-offset-2 transition-colors hover:bg-base-200/50 ${
             isSelected ? 'bg-primary/20' : ''
           } ${isActive ? getEventBgClass(event.eventType) : ''}`}
-          onClick={onSelect}
-          onDoubleClick={onDoubleClick}
         >
           {/* Status indicator */}
           <td className="w-8 px-2">
@@ -165,6 +163,9 @@ export const GroupedEventRow: React.FC<GroupedEventRowProps> = memo(
           {/* Expand toggle */}
           <td className="w-8 px-2">
             <button
+              aria-label={isExpanded ? 'Collapse event details' : 'Expand event details'}
+              aria-expanded={isExpanded}
+              aria-controls={`event-details-${event.id}`}
               className="p-1 hover:bg-base-300 rounded transition-colors"
               onClick={(e) => {
                 e.stopPropagation();
@@ -188,7 +189,7 @@ export const GroupedEventRow: React.FC<GroupedEventRowProps> = memo(
         {isExpanded && (
           <tr className="bg-base-200/30">
             <td colSpan={8} className="p-0">
-              <div className="px-4 py-2 pl-10 text-xs">
+              <div id={`event-details-${event.id}`} className="px-4 py-2 pl-10 text-xs">
                 <div className="text-base-content/50 mb-1">
                   {event.messageIds.length} message{event.messageIds.length !== 1 ? 's' : ''}
                 </div>

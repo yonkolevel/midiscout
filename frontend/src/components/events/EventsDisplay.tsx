@@ -1,4 +1,4 @@
-import React, { memo, useCallback } from 'react';
+import React, { memo } from 'react';
 import { GroupedEvent, ViewMode, EventFilter } from '../../types/events';
 import { MIDIMessage, Filter } from '../../types';
 import { GroupedEventsTable } from './GroupedEventsTable';
@@ -9,14 +9,14 @@ interface EventsDisplayProps {
   // Grouped events props
   groupedEvents: GroupedEvent[];
   selectedEventIds: string[];
-  onToggleEventSelection: (id: string, event?: React.MouseEvent) => void;
+  onEventSelectionChange: (ids: string[]) => void;
   onEventDoubleClick: (event: GroupedEvent) => void;
   // Messages props
   messages: MIDIMessage[];
   selectedDevice?: string;
   filter?: Filter;
   selectedMessageIds: number[];
-  onToggleMessageSelection: (id: number, event?: React.MouseEvent) => void;
+  onMessageSelectionChange: (ids: number[]) => void;
   onMessageDoubleClick: (message: MIDIMessage) => void;
 }
 
@@ -25,13 +25,13 @@ export const EventsDisplay: React.FC<EventsDisplayProps> = memo(
     viewMode,
     groupedEvents,
     selectedEventIds,
-    onToggleEventSelection,
+    onEventSelectionChange,
     onEventDoubleClick,
     messages,
     selectedDevice,
     filter,
     selectedMessageIds,
-    onToggleMessageSelection,
+    onMessageSelectionChange,
     onMessageDoubleClick,
   }) => {
     // Convert Filter to EventFilter for grouped events
@@ -54,12 +54,6 @@ export const EventsDisplay: React.FC<EventsDisplayProps> = memo(
       }
     })();
 
-    // Wrap the message selection callback to match expected signature
-    const handleMessageToggle = useCallback(
-      (id: number) => onToggleMessageSelection(id),
-      [onToggleMessageSelection]
-    );
-
     if (viewMode === 'grouped') {
       return (
         <GroupedEventsTable
@@ -67,7 +61,7 @@ export const EventsDisplay: React.FC<EventsDisplayProps> = memo(
           selectedDevice={selectedDevice}
           filter={eventFilter}
           selectedIds={selectedEventIds}
-          onToggleSelection={onToggleEventSelection}
+          onSelectionChange={onEventSelectionChange}
           onRowDoubleClick={onEventDoubleClick}
         />
       );
@@ -79,7 +73,7 @@ export const EventsDisplay: React.FC<EventsDisplayProps> = memo(
         selectedDevice={selectedDevice}
         filter={filter}
         selectedIds={selectedMessageIds}
-        onToggleSelection={handleMessageToggle}
+        onSelectionChange={onMessageSelectionChange}
         onRowDoubleClick={onMessageDoubleClick}
       />
     );
