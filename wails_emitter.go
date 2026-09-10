@@ -37,6 +37,19 @@ func (e *WailsEventEmitter) Emit(eventName string, data ...any) {
 			}{msg, msg.ExactHex()}
 		}
 	}
+	if eventName == "midi_event_end" && len(data) > 0 {
+		if end, ok := data[0].(devices.EventEndPayload); ok {
+			guiData = append([]any(nil), data...)
+			guiData[0] = struct {
+				devices.EventEndPayload
+				PeakValue           int                       `json:"peakValue"`
+				MinValue            int                       `json:"minValue"`
+				DataPoints          []devices.DataPoint       `json:"dataPoints"`
+				MessageIDs          []int                     `json:"messageIds"`
+				TerminalObservation *devices.EventObservation `json:"terminalObservation,omitempty"`
+			}{end, end.PeakValue, end.MinValue, end.DataPoints, end.MessageIDs, end.TerminalObservation}
+		}
+	}
 	emit(e.ctx, eventName, guiData...)
 
 	if eventName != "midi_message" || len(data) == 0 {

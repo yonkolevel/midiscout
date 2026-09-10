@@ -1,5 +1,7 @@
 package devices
 
+import "time"
+
 // EventType represents the category of grouped event
 type EventType string
 
@@ -26,6 +28,9 @@ type DataPoint struct {
 
 // GroupedEvent represents a correlated group of MIDI messages
 type GroupedEvent struct {
+	// Receipt time is monotonic bookkeeping, never a transport/display timestamp.
+	lastReceipt time.Time
+
 	ID        string     `json:"id"`
 	EventType EventType  `json:"eventType"`
 	State     EventState `json:"state"`
@@ -79,4 +84,16 @@ type EventEndPayload struct {
 	EndTime  int32  `json:"endTime"`
 	EndValue *int   `json:"endValue,omitempty"`
 	Duration int32  `json:"duration"`
+	// GUI-only metadata: Wails exposes it additively without changing CLI JSON.
+	PeakValue           int               `json:"-"`
+	MinValue            int               `json:"-"`
+	DataPoints          []DataPoint       `json:"-"`
+	MessageIDs          []int             `json:"-"`
+	TerminalObservation *EventObservation `json:"-"`
+}
+
+// EventObservation identifies a sample by message, not by potentially repeated time/value.
+type EventObservation struct {
+	DataPoint DataPoint `json:"dataPoint"`
+	MessageID int       `json:"messageId"`
 }

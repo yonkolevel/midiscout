@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"os"
 	"reflect"
 	"testing"
 
@@ -65,4 +66,36 @@ func TestWailsEmitterLeavesOtherEventsUnchanged(t *testing.T) {
 	}}
 	emitter.SetOnMidiMessage(func(*devices.MIDIMessage) { t.Fatal("non-MIDI event reached recorder") })
 	emitter.Emit("connected_devices", payload)
+}
+
+// The same wire fixture is consumed by the real App/Wails controlled-RAF test.
+func TestWailsGroupedNotePayloadMatchesDOMFixture(t *testing.T) {
+	fixture, err := os.ReadFile("frontend/src/test/fixtures/grouped-note.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var want any
+	if err := json.Unmarshal(fixture, &want); err != nil {
+		t.Fatal(err)
+	}
+	var got []any
+	emitter := &WailsEventEmitter{emitEvent: func(_ context.Context, name string, data ...any) {
+		encoded, err := json.Marshal(map[string]any{"name": name, "payload": data[0]})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var event any
+		if err := json.Unmarshal(encoded, &event); err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, event)
+	}}
+	store := devices.NewEventStore(emitter)
+	defer store.Stop()
+	for i, kind := range []string{devices.NoteOn, devices.Aftertouch, devices.NoteOff} {
+		store.ProcessMessage(devices.MIDIMessage{Type: kind, DeviceID: "Fixture Keyboard", Channel: 1, Note: 60, ID: i + 1, Timestamp: []int32{100, 150, 200}[i], Velocity: []int{64, 127, 0}[i]})
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("Wails grouped payload differs from shared DOM fixture:\ngot %#v\nwant %#v", got, want)
+	}
 }

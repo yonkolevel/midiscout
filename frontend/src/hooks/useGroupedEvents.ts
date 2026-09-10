@@ -26,12 +26,18 @@ export function useGroupedEvents(): UseGroupedEventsReturn {
   // Batch updates for performance using requestAnimationFrame
   const pendingUpdates = useRef<Map<string, Partial<GroupedEvent>>>(new Map());
   const rafId = useRef<number | null>(null);
+  const epoch = useRef(0);
+
+  const discardQueuedWork = useCallback(() => {
+    epoch.current += 1;
+    if (rafId.current !== null) {
+      cancelAnimationFrame(rafId.current);
+      rafId.current = null;
+    }
+    pendingUpdates.current.clear();
+  }, []);
 
   const flushUpdates = useCallback(() => {
-    if (pendingUpdates.current.size === 0 && eventsRef.current.size === events.length) {
-      return;
-    }
-
     // Apply pending updates to the events map
     pendingUpdates.current.forEach((update, id) => {
       const existing = eventsRef.current.get(id);
@@ -60,13 +66,15 @@ export function useGroupedEvents(): UseGroupedEventsReturn {
     );
     setEvents(eventsArray);
     setActiveCount(activeEvents.length);
-  }, [events.length]);
+  }, []);
 
   const scheduleFlush = useCallback(() => {
     if (rafId.current === null) {
+      const scheduledEpoch = epoch.current;
       rafId.current = requestAnimationFrame(() => {
-        flushUpdates();
+        if (scheduledEpoch !== epoch.current) return;
         rafId.current = null;
+        flushUpdates();
       });
     }
   }, [flushUpdates]);
@@ -100,7 +108,7 @@ export function useGroupedEvents(): UseGroupedEventsReturn {
   const handleEventUpdate = useCallback(
     (payload: EventUpdatePayload) => {
       const existing = eventsRef.current.get(payload.eventId);
-      if (!existing) return;
+      if (!existing || existing.state === 'completed') return;
 
       // Queue the update
       const currentPending = pendingUpdates.current.get(payload.eventId) || {};
@@ -123,11 +131,25 @@ export function useGroupedEvents(): UseGroupedEventsReturn {
   const handleEventEnd = useCallback(
     (payload: EventEndPayload) => {
       const existing = eventsRef.current.get(payload.eventId);
-      if (!existing) return;
+      if (!existing || existing.state === 'completed') return;
 
-      // Apply end update directly to the map (important state change)
+      // Completion is a lossless boundary, even before the next animation frame.
+      const merged = { ...existing, ...pendingUpdates.current.get(payload.eventId) };
+      const terminal = payload.terminalObservation;
+      const observedPoints = terminal && !merged.messageIds.includes(terminal.messageId)
+        ? [...merged.dataPoints, terminal.dataPoint]
+        : merged.dataPoints;
+      // A reduced backend snapshot must not erase samples already seen in the UI.
+      // An unsampled snapshot can also recover observations not delivered as updates.
+      const finalPoints = payload.dataPoints && payload.dataPoints.length === payload.messageIds?.length
+        ? payload.dataPoints
+        : observedPoints;
       eventsRef.current.set(payload.eventId, {
-        ...existing,
+        ...merged,
+        dataPoints: finalPoints,
+        messageIds: payload.messageIds ?? merged.messageIds,
+        peakValue: payload.peakValue ?? merged.peakValue,
+        minValue: payload.minValue ?? merged.minValue,
         state: 'completed',
         endTime: payload.endTime,
         endValue: payload.endValue,
@@ -155,19 +177,17 @@ export function useGroupedEvents(): UseGroupedEventsReturn {
 
     return () => {
       cancel.forEach((unsubscribe) => unsubscribe());
-      if (rafId.current !== null) {
-        cancelAnimationFrame(rafId.current);
-        rafId.current = null;
-      }
+      discardQueuedWork();
+      eventsRef.current.clear();
     };
-  }, []);
+  }, [discardQueuedWork]);
 
   const clearEvents = useCallback(() => {
+    discardQueuedWork();
     eventsRef.current.clear();
-    pendingUpdates.current.clear();
     setEvents([]);
     setActiveCount(0);
-  }, []);
+  }, [discardQueuedWork]);
 
   const getEventById = useCallback((id: string) => {
     return eventsRef.current.get(id);

@@ -154,3 +154,20 @@ func TestCLIEventEmitterOriginalPacketDoesNotChangeJSONL(t *testing.T) {
 		t.Fatalf("CLI contract changed: stdout=%q stderr=%q", stdout.String(), stderr.String())
 	}
 }
+
+func TestCLIEventEmitterPreservesGroupedEndJSON(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	store := devices.NewEventStore(NewCLIEventEmitter(&stdout, &stderr))
+	defer store.Stop()
+	store.ProcessMessage(devices.MIDIMessage{Type: devices.NoteOn, ID: 1, Timestamp: 100, Velocity: 64})
+	store.ProcessMessage(devices.MIDIMessage{Type: devices.Aftertouch, ID: 2, Timestamp: 150, Velocity: 127})
+	store.ProcessMessage(devices.MIDIMessage{Type: devices.NoteOff, ID: 3, Timestamp: 200})
+	lines := strings.Split(strings.TrimSpace(stdout.String()), "\n")
+	want := `{"event":"midi_event_end","data":{"eventId":"Note-0-0--1","endTime":200,"endValue":0,"duration":100}}`
+	if len(lines) != 3 || lines[2] != want {
+		t.Fatalf("CLI grouped JSON changed: %s", stdout.String())
+	}
+	if stderr.Len() != 0 {
+		t.Fatalf("unexpected stderr: %s", stderr.String())
+	}
+}

@@ -1,0 +1,5 @@
+[
+  {"name":"midi_event_start","payload":{"id":"Note-1-60-Fixture Keyboard-1","eventType":"Note","state":"active","deviceId":"Fixture Keyboard","channel":1,"startTime":100,"duration":0,"note":60,"startValue":64,"peakValue":64,"minValue":64,"dataPoints":[{"timestamp":100,"value":64}],"messageIds":[1]}},
+  {"name":"midi_event_update","payload":{"eventId":"Note-1-60-Fixture Keyboard-1","newDataPoint":{"timestamp":150,"value":127},"peakValue":127,"minValue":64,"duration":50,"messageId":2}},
+  {"name":"midi_event_end","payload":{"eventId":"Note-1-60-Fixture Keyboard-1","endTime":200,"endValue":0,"duration":100,"peakValue":127,"minValue":0,"dataPoints":[{"timestamp":100,"value":64},{"timestamp":150,"value":127},{"timestamp":200,"value":0}],"messageIds":[1,2,3],"terminalObservation":{"dataPoint":{"timestamp":200,"value":0},"messageId":3}}}
+]

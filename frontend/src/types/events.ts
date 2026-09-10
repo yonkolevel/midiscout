@@ -71,6 +71,12 @@ export interface EventEndPayload {
   endTime: number;
   endValue?: number;
   duration: number;
+  // Authoritative final observations; optional for older event producers.
+  peakValue?: number;
+  minValue?: number;
+  dataPoints?: DataPoint[];
+  messageIds?: number[];
+  terminalObservation?: { dataPoint: DataPoint; messageId: number };
 }
 
 // View mode for switching between grouped and flat view
