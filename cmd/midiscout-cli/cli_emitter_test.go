@@ -143,3 +143,14 @@ func TestCLIEventEmitter_ConcurrentEmit(t *testing.T) {
 
 // Verify CLIEventEmitter satisfies EventEmitter at compile time.
 var _ devices.EventEmitter = (*CLIEventEmitter)(nil)
+
+func TestCLIEventEmitterOriginalPacketDoesNotChangeJSONL(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	emitter := NewCLIEventEmitter(&stdout, &stderr)
+	msg := devices.MIDIMessage{Type: devices.NoteOff, Channel: 1, DeviceID: "Input", Note: 60, ID: 1, Timestamp: 123, OriginalPacket: string([]byte{0x80, 0x3C, 0x45})}
+	emitter.Emit("midi_message", &msg)
+	const want = "{\"event\":\"midi_message\",\"data\":{\"Type\":\"NoteOff\",\"Channel\":1,\"DeviceID\":\"Input\",\"Note\":60,\"Velocity\":0,\"ID\":1,\"Data\":null,\"Value\":0,\"Timestamp\":123}}\n"
+	if stdout.String() != want || stderr.Len() != 0 {
+		t.Fatalf("CLI contract changed: stdout=%q stderr=%q", stdout.String(), stderr.String())
+	}
+}

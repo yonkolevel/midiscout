@@ -8,6 +8,7 @@ export type MIDIMessage = {
   Data?: number[];    // Raw data for SysEx
   Value?: number;     // Generic value (pitch bend, song position, etc.)
   Timestamp?: number; // Timestamp in milliseconds
+  ExactHex?: string;  // GUI-only original MIDI packet; absent means unavailable
 };
 
 export type Filter = MessageType | 'all' | undefined;

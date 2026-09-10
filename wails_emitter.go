@@ -13,6 +13,7 @@ type WailsEventEmitter struct {
 	ctx           context.Context
 	callbackMu    sync.RWMutex
 	onMidiMessage func(msg *devices.MIDIMessage)
+	emitEvent     func(context.Context, string, ...any) // nil uses the native Wails runtime
 }
 
 func (e *WailsEventEmitter) SetOnMidiMessage(callback func(msg *devices.MIDIMessage)) {
@@ -22,14 +23,28 @@ func (e *WailsEventEmitter) SetOnMidiMessage(callback func(msg *devices.MIDIMess
 }
 
 func (e *WailsEventEmitter) Emit(eventName string, data ...any) {
-	wailsRuntime.EventsEmit(e.ctx, eventName, data...)
+	emit := e.emitEvent
+	if emit == nil {
+		emit = wailsRuntime.EventsEmit
+	}
+	guiData := data
+	if eventName == "midi_message" && len(data) > 0 {
+		if msg, ok := data[0].(*devices.MIDIMessage); ok && msg != nil {
+			guiData = append([]any(nil), data...)
+			guiData[0] = struct {
+				*devices.MIDIMessage
+				ExactHex string `json:"ExactHex,omitempty"`
+			}{msg, msg.ExactHex()}
+		}
+	}
+	emit(e.ctx, eventName, guiData...)
 
 	if eventName != "midi_message" || len(data) == 0 {
 		return
 	}
 
 	msg, ok := data[0].(*devices.MIDIMessage)
-	if !ok {
+	if !ok || msg == nil {
 		return
 	}
 

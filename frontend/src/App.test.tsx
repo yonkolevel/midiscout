@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { EventsOn } from '../wailsjs/runtime';
 import App from './App';
+import { MIDIMessage, MessageType } from './types';
 import { createWailsBridge } from './test/wailsBridge';
 
 vi.mock('posthog-js', () => ({ default: {
@@ -113,4 +114,18 @@ it('exposes a rejected native export to the App error path and can retry', async
   await waitFor(() => expect(bridge.app.ExportMessagesJSON).toHaveBeenCalledTimes(2));
   expect(error).toHaveBeenCalledTimes(1);
   expect(screen.getByTitle('Export messages')).toBeInTheDocument();
+});
+
+// GUI metadata is additive: historical/public packets without it still work.
+it.each([undefined, '80 3C 45'])('accepts GUI packet metadata %s without changing normalized MIDI', async (ExactHex) => {
+  render(<App />);
+  const message: MIDIMessage = {
+    ID: 44, Type: MessageType.NoteOff, Channel: 1, Note: 60, Velocity: 0,
+    Value: 0, DeviceID: 'Fixture Keyboard', Timestamp: 123, ExactHex,
+  };
+  act(() => bridge.emit('midi_message', message));
+  expect(await screen.findByText('Note 60, Vel 0')).toBeInTheDocument();
+  expect(screen.getByTitle('Export messages')).toBeInTheDocument();
+  act(() => bridge.emit('midi_messages_trimmed', [44]));
+  expect(screen.queryByText('Note 60, Vel 0')).not.toBeInTheDocument();
 });

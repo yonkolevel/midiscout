@@ -4,14 +4,13 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"gitlab.com/gomidi/midi/v2"
 	"gitlab.com/gomidi/midi/v2/drivers"
 	driver "gitlab.com/gomidi/midi/v2/drivers/rtmididrv"
 )
-
-var messageID = 0
 
 type MidiDevicer interface {
 	closeSession() error
@@ -47,6 +46,10 @@ const (
 
 // MIDIMessage represents a captured MIDI message with all relevant data
 type MIDIMessage struct {
+	// OriginalPacket is an immutable binary-string copy of the complete MIDI message
+	// after driver framing, not OS/DIN transport framing. Never part of CLI/export JSON.
+	OriginalPacket string `json:"-"`
+
 	Type      string `json:"Type"`
 	Channel   int    `json:"Channel"`   // 1-16 for channel messages, 0 for system messages
 	DeviceID  string `json:"DeviceID"`  // Input port name
@@ -57,6 +60,10 @@ type MIDIMessage struct {
 	Value     int    `json:"Value"`     // Generic value field (pitch bend, song position, etc.)
 	Timestamp int32  `json:"Timestamp"` // Timestamp in milliseconds
 }
+
+// ExactHex is empty when original packet data is unavailable; never reconstruct it
+// from normalized fields (notably NoteOff's historical zero velocity).
+func (m MIDIMessage) ExactHex() string { return fmt.Sprintf("% X", m.OriginalPacket) }
 
 type notesState map[uint8]uint8
 
@@ -82,7 +89,8 @@ type Scout struct {
 	emitter          EventEmitter
 	DataStore        *MidiDataStore
 	EventStore       *EventStore
-	IsListening      bool
+	listening        atomic.Bool
+	messageID        atomic.Int64
 
 	// Virtual destination
 	VirtualIn        drivers.In
@@ -122,12 +130,13 @@ func (s *Scout) closeSession() error {
 
 // NewScout returns a new instance of Scout
 func NewScout(emitter EventEmitter) *Scout {
-	return &Scout{
+	scout := &Scout{
 		DataStore:   NewMidiDataStore(),
-		IsListening: true,
 		OutputSpies: make(map[string]*OutputSpy),
 		emitter:     emitter,
 	}
+	scout.StartListen()
+	return scout
 }
 
 func (s *Scout) Start() error {
@@ -157,88 +166,7 @@ func (s *Scout) Start() error {
 					continue
 				}
 
-				_, err = midi.ListenTo(in, func(msg midi.Message, timestampms int32) {
-					if s.IsListening == false {
-						return
-					}
-
-					var bt []byte
-					var ch, key, vel, pressure uint8
-					var relative int16
-					var absolute uint16
-					var spp uint16
-					var songNum uint8
-					var mtc uint8
-
-					messageID = messageID + 1
-					deviceID := in.String()
-
-					var midiMsg MIDIMessage
-
-					switch {
-					// Channel Voice Messages
-					case msg.GetNoteStart(&ch, &key, &vel):
-						midiMsg = MIDIMessage{Type: NoteOn, Channel: int(ch) + 1, DeviceID: deviceID, Note: int(key), Velocity: int(vel), ID: messageID, Timestamp: timestampms}
-					case msg.GetNoteEnd(&ch, &key):
-						midiMsg = MIDIMessage{Type: NoteOff, Channel: int(ch) + 1, DeviceID: deviceID, Note: int(key), Velocity: 0, ID: messageID, Timestamp: timestampms}
-					case msg.GetControlChange(&ch, &key, &vel):
-						midiMsg = MIDIMessage{Type: ControlChange, Channel: int(ch) + 1, DeviceID: deviceID, Note: int(key), Velocity: int(vel), ID: messageID, Timestamp: timestampms}
-					case msg.GetProgramChange(&ch, &key):
-						midiMsg = MIDIMessage{Type: ProgramChange, Channel: int(ch) + 1, DeviceID: deviceID, Note: int(key), Velocity: 0, ID: messageID, Timestamp: timestampms}
-					case msg.GetPolyAfterTouch(&ch, &key, &pressure):
-						midiMsg = MIDIMessage{Type: Aftertouch, Channel: int(ch) + 1, DeviceID: deviceID, Note: int(key), Velocity: int(pressure), ID: messageID, Timestamp: timestampms}
-					case msg.GetAfterTouch(&ch, &pressure):
-						midiMsg = MIDIMessage{Type: ChannelPressure, Channel: int(ch) + 1, DeviceID: deviceID, Note: 0, Velocity: int(pressure), ID: messageID, Timestamp: timestampms}
-					case msg.GetPitchBend(&ch, &relative, &absolute):
-						midiMsg = MIDIMessage{Type: PitchBend, Channel: int(ch) + 1, DeviceID: deviceID, Note: 0, Velocity: 0, Value: int(absolute), ID: messageID, Timestamp: timestampms}
-
-					// System Exclusive
-					case msg.GetSysEx(&bt):
-						// Convert []byte to []int for JSON serialization (Go's []byte becomes base64 in JSON)
-						intData := make([]int, len(bt))
-						for i, b := range bt {
-							intData[i] = int(b)
-						}
-						midiMsg = MIDIMessage{Type: SysEx, Channel: 0, DeviceID: deviceID, Note: 0, Velocity: 0, ID: messageID, Data: intData, Timestamp: timestampms}
-
-					// System Common Messages
-					case msg.GetSPP(&spp):
-						midiMsg = MIDIMessage{Type: SongPosition, Channel: 0, DeviceID: deviceID, Note: 0, Velocity: 0, Value: int(spp), ID: messageID, Timestamp: timestampms}
-					case msg.GetSongSelect(&songNum):
-						midiMsg = MIDIMessage{Type: SongSelect, Channel: 0, DeviceID: deviceID, Note: int(songNum), Velocity: 0, ID: messageID, Timestamp: timestampms}
-					case msg.GetMTC(&mtc):
-						midiMsg = MIDIMessage{Type: QuarterFrame, Channel: 0, DeviceID: deviceID, Note: 0, Velocity: 0, Value: int(mtc), ID: messageID, Timestamp: timestampms}
-					case msg.Is(midi.TuneMsg):
-						midiMsg = MIDIMessage{Type: TuneRequest, Channel: 0, DeviceID: deviceID, Note: 0, Velocity: 0, ID: messageID, Timestamp: timestampms}
-
-					// System Real-Time Messages
-					case msg.Is(midi.TimingClockMsg):
-						midiMsg = MIDIMessage{Type: TimingClock, Channel: 0, DeviceID: deviceID, Note: 0, Velocity: 0, ID: messageID, Timestamp: timestampms}
-					case msg.Is(midi.StartMsg):
-						midiMsg = MIDIMessage{Type: Start, Channel: 0, DeviceID: deviceID, Note: 0, Velocity: 0, ID: messageID, Timestamp: timestampms}
-					case msg.Is(midi.ContinueMsg):
-						midiMsg = MIDIMessage{Type: Continue, Channel: 0, DeviceID: deviceID, Note: 0, Velocity: 0, ID: messageID, Timestamp: timestampms}
-					case msg.Is(midi.StopMsg):
-						midiMsg = MIDIMessage{Type: Stop, Channel: 0, DeviceID: deviceID, Note: 0, Velocity: 0, ID: messageID, Timestamp: timestampms}
-					case msg.Is(midi.ActiveSenseMsg):
-						midiMsg = MIDIMessage{Type: ActiveSensing, Channel: 0, DeviceID: deviceID, Note: 0, Velocity: 0, ID: messageID, Timestamp: timestampms}
-					case msg.Is(midi.ResetMsg):
-						midiMsg = MIDIMessage{Type: Reset, Channel: 0, DeviceID: deviceID, Note: 0, Velocity: 0, ID: messageID, Timestamp: timestampms}
-
-					default:
-						// Unknown message type, skip
-						return
-					}
-
-					trimmedIDs := s.DataStore.AddMessage(midiMsg)
-					s.EventStore.ProcessMessage(midiMsg)
-					s.emitter.Emit("midi_message", &midiMsg)
-
-					// Notify frontend if messages were trimmed due to limit
-					if len(trimmedIDs) > 0 {
-						s.emitter.Emit("midi_messages_trimmed", trimmedIDs)
-					}
-				}, midi.UseSysEx())
+				_, err = s.listenToInput(in, in.String(), nil)
 
 			case event := <-disconnected:
 				in, err := midi.FindInPort(event.Device)
@@ -262,11 +190,17 @@ func (p *Scout) Stop() {
 }
 
 func (s *Scout) StartListen() {
-	s.IsListening = true
+	s.listening.Store(true)
 }
 
+// StopListen rejects new admissions. Already admitted callbacks may finish
+// storing and emitting after it returns; no capture lock spans emitter calls.
 func (s *Scout) StopListen() {
-	s.IsListening = false
+	s.listening.Store(false)
+}
+
+func (s *Scout) IsListening() bool {
+	return s.listening.Load()
 }
 
 func listDevices(drv *driver.Driver) (map[string]bool, error) {
@@ -325,10 +259,88 @@ func (s *Scout) watchDevices(drv *driver.Driver, interval time.Duration, connect
 	}
 }
 
+// listenToInput preserves complete message bytes from the driver's Reader. Its
+// documented padding is removed, but unlike midi.ListenTo, data is not rebuilt
+// (gomidi v2.0.30 rebuilds SPP with its bytes swapped). Native ignore defaults stay
+// unchanged. Forwarding is independent of capture admission, including Pause.
+func (s *Scout) listenToInput(in drivers.In, deviceID string, forward func([]byte) error) (func(), error) {
+	if !in.IsOpen() {
+		if err := in.Open(); err != nil {
+			return nil, err
+		}
+	}
+	handler := s.createMessageHandler(deviceID)
+	return in.Listen(func(packet []byte, timestamp int32) {
+		if len(packet) == 3 {
+			switch {
+			case packet[0]>>4 == 0xC || packet[0]>>4 == 0xD || packet[0] == 0xF1 || packet[0] == 0xF3:
+				if packet[2] == 0 {
+					packet = packet[:2]
+				}
+			case packet[0] == 0xF6:
+				if packet[1] == 0 && packet[2] == 0 {
+					packet = packet[:1]
+				}
+			}
+		}
+		if !validMIDIPacket(packet) {
+			return
+		}
+		handler(packet, timestamp)
+		if forward != nil {
+			if err := forward(packet); err != nil {
+				s.emitter.LogError("Failed to forward MIDI message: " + err.Error())
+			}
+		}
+	}, drivers.ListenConfig{SysEx: true})
+}
+
+// validMIDIPacket validates complete MIDI messages before gomidi getters index them.
+func validMIDIPacket(msg midi.Message) bool {
+	if len(msg) == 0 {
+		return false
+	}
+	size := 0
+	switch {
+	case msg[0] >= 0x80 && msg[0] <= 0xEF:
+		size = 3
+		if msg[0]>>4 == 0xC || msg[0]>>4 == 0xD {
+			size = 2
+		}
+	case msg[0] == 0xF0:
+		if len(msg) < 3 || msg[len(msg)-1] != 0xF7 {
+			return false
+		}
+		for _, b := range msg[1 : len(msg)-1] {
+			if b >= 0x80 {
+				return false
+			}
+		}
+		return true
+	case msg[0] == 0xF1 || msg[0] == 0xF3:
+		size = 2
+	case msg[0] == 0xF2:
+		size = 3
+	case msg[0] == 0xF6 || msg[0] == 0xF8 || msg[0] == 0xFA || msg[0] == 0xFB || msg[0] == 0xFC || msg[0] == 0xFE || msg[0] == 0xFF:
+		size = 1
+	default:
+		return false
+	}
+	if len(msg) != size {
+		return false
+	}
+	for _, b := range msg[1:] {
+		if b >= 0x80 {
+			return false
+		}
+	}
+	return true
+}
+
 // createMessageHandler creates a MIDI message handler for a given device ID
 func (s *Scout) createMessageHandler(deviceID string) func(msg midi.Message, timestampms int32) {
 	return func(msg midi.Message, timestampms int32) {
-		if !s.IsListening {
+		if !s.IsListening() || !validMIDIPacket(msg) {
 			return
 		}
 
@@ -336,11 +348,10 @@ func (s *Scout) createMessageHandler(deviceID string) func(msg midi.Message, tim
 		var ch, key, vel, pressure uint8
 		var relative int16
 		var absolute uint16
-		var spp uint16
 		var songNum uint8
 		var mtc uint8
 
-		messageID = messageID + 1
+		messageID := int(s.messageID.Add(1))
 
 		var midiMsg MIDIMessage
 
@@ -370,7 +381,10 @@ func (s *Scout) createMessageHandler(deviceID string) func(msg midi.Message, tim
 			midiMsg = MIDIMessage{Type: SysEx, Channel: 0, DeviceID: deviceID, Note: 0, Velocity: 0, ID: messageID, Data: intData, Timestamp: timestampms}
 
 		// System Common Messages
-		case msg.GetSPP(&spp):
+		case msg[0] == 0xF2:
+			// gomidi v2.0.30 swaps SPP bytes in both ListenTo and GetSPP.
+			// Decode the original low-byte-first packet without that round trip.
+			spp := uint16(msg[1]) | uint16(msg[2])<<7
 			midiMsg = MIDIMessage{Type: SongPosition, Channel: 0, DeviceID: deviceID, Note: 0, Velocity: 0, Value: int(spp), ID: messageID, Timestamp: timestampms}
 		case msg.GetSongSelect(&songNum):
 			midiMsg = MIDIMessage{Type: SongSelect, Channel: 0, DeviceID: deviceID, Note: int(songNum), Velocity: 0, ID: messageID, Timestamp: timestampms}
@@ -397,6 +411,7 @@ func (s *Scout) createMessageHandler(deviceID string) func(msg midi.Message, tim
 			return
 		}
 
+		midiMsg.OriginalPacket = string(msg)
 		trimmedIDs := s.DataStore.AddMessage(midiMsg)
 		s.EventStore.ProcessMessage(midiMsg)
 		s.emitter.Emit("midi_message", &midiMsg)
@@ -422,7 +437,7 @@ func (s *Scout) EnableVirtualDestination() error {
 	s.VirtualIn = virtualIn
 	s.IsVirtualEnabled = true
 
-	_, err = midi.ListenTo(virtualIn, s.createMessageHandler("MIDIScout (Virtual)"), midi.UseSysEx())
+	_, err = s.listenToInput(virtualIn, "MIDIScout (Virtual)", nil)
 	if err != nil {
 		s.VirtualIn.Close()
 		s.VirtualIn = nil
@@ -502,13 +517,7 @@ func (s *Scout) SpyOnOutput(outputName string) error {
 
 	// Create message handler that logs and forwards
 	deviceID := virtualName
-	stopFunc, err := midi.ListenTo(virtualIn, func(msg midi.Message, timestampms int32) {
-		// Log the message
-		s.createMessageHandler(deviceID)(msg, timestampms)
-
-		// Forward to real output
-		out.Send(msg)
-	}, midi.UseSysEx())
+	stopFunc, err := s.listenToInput(virtualIn, deviceID, out.Send)
 
 	if err != nil {
 		virtualIn.Close()

@@ -17,7 +17,7 @@ func TestNewScout_UsesEmitter(t *testing.T) {
 	if scout.DataStore == nil {
 		t.Fatal("expected non-nil DataStore")
 	}
-	if !scout.IsListening {
+	if !scout.IsListening() {
 		t.Error("expected IsListening to be true by default")
 	}
 }
@@ -58,6 +58,7 @@ func TestCreateMessageHandler_EmitsMidiMessage(t *testing.T) {
 		}
 		normalized := *got
 		normalized.ID = 0
+		normalized.OriginalPacket = ""
 		if !reflect.DeepEqual(normalized, want) {
 			t.Errorf("decoded message: got %+v, want %+v", normalized, want)
 		}
@@ -91,17 +92,17 @@ func TestScout_StartListen_StopListen(t *testing.T) {
 	emitter := &MockEventEmitter{}
 	scout := NewScout(emitter)
 
-	if !scout.IsListening {
+	if !scout.IsListening() {
 		t.Error("expected IsListening true initially")
 	}
 
 	scout.StopListen()
-	if scout.IsListening {
+	if scout.IsListening() {
 		t.Error("expected IsListening false after StopListen")
 	}
 
 	scout.StartListen()
-	if !scout.IsListening {
+	if !scout.IsListening() {
 		t.Error("expected IsListening true after StartListen")
 	}
 }
