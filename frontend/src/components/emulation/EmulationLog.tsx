@@ -23,7 +23,7 @@ const EmulationLog: React.FC<EmulationLogProps> = ({ entries }) => {
 
   return (
     <div className="border-t border-subtle">
-      <div className="px-3 py-1.5 text-xxs font-semibold text-base-content/50 uppercase tracking-wider bg-base-200">
+      <div className="px-3 py-1.5 text-xxs font-semibold text-muted uppercase tracking-wider bg-base-200">
         Sent Messages
       </div>
       <div
@@ -31,22 +31,22 @@ const EmulationLog: React.FC<EmulationLogProps> = ({ entries }) => {
         className="h-32 overflow-y-auto bg-base-100 font-mono text-xs"
       >
         {entries.length === 0 ? (
-          <div className="px-3 py-4 text-base-content/30 text-center">
+          <div className="px-3 py-4 text-muted text-center">
             No messages sent yet
           </div>
         ) : (
           entries.map((entry, i) => (
             <div
               key={i}
-              className="px-3 py-0.5 flex gap-3 hover:bg-subtle text-base-content/70"
+              className="px-3 py-0.5 flex gap-3 hover:bg-subtle text-muted"
             >
-              <span className="text-base-content/30 w-16">
+              <span className="text-muted w-16">
                 {new Date(entry.timestamp).toLocaleTimeString()}
               </span>
               <span className="text-primary w-24">{entry.type}</span>
               <span>Ch {entry.channel}</span>
               {entry.number >= 0 && <span>#{entry.number}</span>}
-              <span className="text-base-content/50">val={entry.value}</span>
+              <span className="text-muted">val={entry.value}</span>
             </div>
           ))
         )}

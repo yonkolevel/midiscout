@@ -14,9 +14,9 @@ const DataRow: React.FC<{ label: string; hex: string; binary: string; decimal: n
   decimal,
 }) => (
   <tr className="border-b border-subtle">
-    <td className="py-2 pr-4 text-xs text-base-content/50">{label}</td>
-    <td className="py-2 pr-4 font-mono text-sm text-primary">{hex}</td>
-    <td className="py-2 pr-4 font-mono text-xs text-base-content/70">{binary}</td>
+    <td className="py-2 pr-4 text-xs text-muted">{label}</td>
+    <td className="py-2 pr-4 font-mono text-sm text-base-content">{hex}</td>
+    <td className="py-2 pr-4 font-mono text-xs text-muted">{binary}</td>
     <td className="py-2 font-mono text-sm">{decimal}</td>
   </tr>
 );
@@ -31,8 +31,8 @@ const RawView: React.FC<RawViewProps> = ({ message }) => {
     <div className="p-4">
       {/* Full message hex display */}
       <div className="mb-4 p-3 bg-base-200 rounded-lg">
-        <div className="text-xs text-base-content/50 mb-1">Raw MIDI Bytes</div>
-        <div className="font-mono text-lg tracking-wider text-primary">
+        <div className="text-xs text-muted mb-1">Raw MIDI Bytes</div>
+        <div className="font-mono text-lg tracking-wider text-base-content">
           {message.ExactHex}
         </div>
       </div>
@@ -43,10 +43,10 @@ const RawView: React.FC<RawViewProps> = ({ message }) => {
       <table className="w-full text-left">
         <thead>
           <tr className="border-b border-medium">
-            <th className="py-2 pr-4 text-xs font-semibold text-base-content/60">Byte</th>
-            <th className="py-2 pr-4 text-xs font-semibold text-base-content/60">Hex</th>
-            <th className="py-2 pr-4 text-xs font-semibold text-base-content/60">Binary</th>
-            <th className="py-2 text-xs font-semibold text-base-content/60">Decimal</th>
+            <th className="py-2 pr-4 text-xs font-semibold text-muted">Byte</th>
+            <th className="py-2 pr-4 text-xs font-semibold text-muted">Hex</th>
+            <th className="py-2 pr-4 text-xs font-semibold text-muted">Binary</th>
+            <th className="py-2 text-xs font-semibold text-muted">Decimal</th>
           </tr>
         </thead>
         <tbody>
@@ -65,7 +65,7 @@ const RawView: React.FC<RawViewProps> = ({ message }) => {
       {/* Message ID */}
       <div className="mt-4 pt-4 border-t border-subtle">
         <div className="flex items-center gap-4">
-          <span className="text-xs text-base-content/50">Message ID</span>
+          <span className="text-xs text-muted">Message ID</span>
           <span className="font-mono text-sm">{message.ID}</span>
         </div>
       </div>

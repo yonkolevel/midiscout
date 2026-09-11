@@ -41,13 +41,13 @@ const EmulationView: React.FC<EmulationViewProps> = ({
           <button className="btn btn-sm btn-primary" disabled={outputPending} onClick={onEnableOutput}>Enable MIDI Output</button>
         </>}
       </div>
-      {!profile ? <div className="flex-1 flex items-center justify-center p-4 text-base-content/60 text-sm">Select a profile to start emulating. Record a new profile from a connected device.</div> : <>
+      {!profile ? <div className="flex-1 flex items-center justify-center p-4 text-muted text-sm">Select a profile to start emulating. Record a new profile from a connected device.</div> : <>
       <div className="px-4 py-2 border-b border-subtle bg-base-200">
         <div className="text-sm font-medium">{profile.name}</div>
         {profile.description && (
-          <div className="text-xs text-base-content/50">{profile.description}</div>
+          <div className="text-xs text-muted">{profile.description}</div>
         )}
-        <div className="text-xs text-base-content/40 mt-0.5">
+        <div className="text-xs text-muted mt-0.5">
           {profile.controls.length} controls &middot; {profile.deviceId}
         </div>
       </div>

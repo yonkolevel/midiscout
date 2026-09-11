@@ -218,7 +218,7 @@ const RecordProfileModal: React.FC<RecordProfileModalProps> = ({
                 ))}
               </select>
             </div>
-            <p className="text-xs text-base-content/50">
+            <p className="text-xs text-muted">
               Move controls on your device to record them. Notes, CCs, pitch bend, and channel pressure will be captured.
             </p>
             {isCapturing === false && <p className="text-xs">Capture is paused. Resume &amp; Record temporarily resumes capture; Done or Cancel restores Paused.</p>}
@@ -246,7 +246,7 @@ const RecordProfileModal: React.FC<RecordProfileModalProps> = ({
             </div>
 
             {editableControls.length === 0 ? (
-              <div className="text-center py-8 text-base-content/40 text-sm">
+              <div className="text-center py-8 text-muted text-sm">
                 Move controls on your device...
               </div>
             ) : (
@@ -286,7 +286,7 @@ const RecordProfileModal: React.FC<RecordProfileModalProps> = ({
             )}
 
             <p className="text-xs">Capture stays on while recording. Use Done Recording or Cancel to restore the previous capture state.</p>
-            <div className="text-xs text-base-content/40">
+            <div className="text-xs text-muted">
               {editableControls.length} controls discovered
             </div>
 
@@ -307,7 +307,7 @@ const RecordProfileModal: React.FC<RecordProfileModalProps> = ({
 
         {showNameInput && (
           <div className="space-y-4">
-            <div className="text-sm text-base-content/60">
+            <div className="text-sm text-muted">
               {editableControls.length} controls recorded
             </div>
             <div className="form-control">

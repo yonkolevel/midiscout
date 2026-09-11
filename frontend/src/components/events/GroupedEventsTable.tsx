@@ -122,7 +122,7 @@ export const GroupedEventsTable: React.FC<GroupedEventsTableProps> = memo(
 
     if (sortedEvents.length === 0) {
       return (
-        <div className="flex-1 flex items-center justify-center text-base-content/50">
+        <div className="flex-1 flex items-center justify-center text-muted">
           <div className="text-center">
             <svg
               className="w-12 h-12 mx-auto mb-2 opacity-30"
@@ -146,7 +146,7 @@ export const GroupedEventsTable: React.FC<GroupedEventsTableProps> = memo(
         onScroll={handleScroll}
       >
         <table role="grid" aria-label="Events" aria-multiselectable="true" className="table table-xs w-full">
-          <thead className="sticky top-0 bg-base-200 z-10">
+          <thead className="sticky top-0 bg-base-200 text-muted z-10">
             <tr>
               <th className="w-8"></th>
               <th

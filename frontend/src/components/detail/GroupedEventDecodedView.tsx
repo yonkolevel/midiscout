@@ -18,15 +18,15 @@ const formatDuration = (ms: number): string => {
 const getEventColor = (eventType: string): string => {
   switch (eventType) {
     case 'Note':
-      return '#22c55e'; // green-500
+      return 'rgb(var(--signal-note))';
     case 'ControlChange':
-      return '#3b82f6'; // blue-500
+      return 'rgb(var(--signal-cc))';
     case 'PitchBend':
-      return '#a855f7'; // purple-500
+      return 'rgb(var(--signal-pitch))';
     case 'ChannelPressure':
-      return '#ec4899'; // pink-500
+      return 'rgb(var(--signal-pressure))';
     default:
-      return '#6b7280'; // gray-500
+      return 'rgb(var(--muted))';
   }
 };
 
@@ -80,13 +80,13 @@ const GroupedEventDecodedView: React.FC<GroupedEventDecodedViewProps> = ({ event
           <h3 className="text-lg font-medium">{getEventTitle()}
             {event.eventType === 'Note' && event.note !== undefined && <CopyButton value={midiNoteToName(event.note)} subject="note" />}
           </h3>
-          <div className="text-sm text-base-content/60 mt-1">
+          <div className="text-sm text-muted mt-1">
             Device: {event.deviceId} | Channel: {event.channel}
           </div>
         </div>
         <div className="text-right">
           <div className="text-lg font-mono">{formatDuration(event.duration)}</div>
-          <div className="text-xs text-base-content/60">
+          <div className="text-xs text-muted">
             {event.messageIds.length} message{event.messageIds.length !== 1 ? 's' : ''}
           </div>
         </div>
@@ -109,7 +109,7 @@ const GroupedEventDecodedView: React.FC<GroupedEventDecodedViewProps> = ({ event
           color={color}
           showArea={true}
         />
-        <div className="flex justify-between text-xs text-base-content/50 mt-1">
+        <div className="flex justify-between text-xs text-muted mt-1">
           <span>0ms</span>
           <span>{formatDuration(event.duration)}</span>
         </div>
@@ -123,39 +123,39 @@ const GroupedEventDecodedView: React.FC<GroupedEventDecodedViewProps> = ({ event
       {/* Value statistics */}
       <div className="grid grid-cols-4 gap-4">
         <div className="bg-base-200 rounded-lg p-3">
-          <div className="text-xs text-base-content/60 mb-1">Start {getValueLabel()}</div>
+          <div className="text-xs text-muted mb-1">Start {getValueLabel()}</div>
           <div className="text-xl font-mono">{formatValue(event.startValue)}</div>
         </div>
         <div className="bg-base-200 rounded-lg p-3">
-          <div className="text-xs text-base-content/60 mb-1">End {getValueLabel()}</div>
+          <div className="text-xs text-muted mb-1">End {getValueLabel()}</div>
           <div className="text-xl font-mono">
             {event.endValue !== undefined ? formatValue(event.endValue) : '-'}
           </div>
         </div>
         <div className="bg-base-200 rounded-lg p-3">
-          <div className="text-xs text-base-content/60 mb-1">Peak</div>
+          <div className="text-xs text-muted mb-1">Peak</div>
           <div className="text-xl font-mono">{formatValue(event.peakValue)}</div>
         </div>
         <div className="bg-base-200 rounded-lg p-3">
-          <div className="text-xs text-base-content/60 mb-1">Min</div>
+          <div className="text-xs text-muted mb-1">Min</div>
           <div className="text-xl font-mono">{formatValue(event.minValue)}</div>
         </div>
       </div>
 
       {/* Timing information */}
       <div className="bg-base-200 rounded-lg p-3">
-        <div className="text-xs text-base-content/60 mb-2">Timing</div>
+        <div className="text-xs text-muted mb-2">Timing</div>
         <div className="grid grid-cols-3 gap-4 text-sm">
           <div>
-            <span className="text-base-content/60">Start: </span>
+            <span className="text-muted">Start: </span>
             <span className="font-mono">{event.startTime}ms</span>
           </div>
           <div>
-            <span className="text-base-content/60">End: </span>
+            <span className="text-muted">End: </span>
             <span className="font-mono">{event.endTime !== null ? `${event.endTime}ms` : 'Active'}</span>
           </div>
           <div>
-            <span className="text-base-content/60">Duration: </span>
+            <span className="text-muted">Duration: </span>
             <span className="font-mono">{formatDuration(event.duration)}</span>
           </div>
         </div>
@@ -163,7 +163,7 @@ const GroupedEventDecodedView: React.FC<GroupedEventDecodedViewProps> = ({ event
 
       {/* Data points summary */}
       <div className="bg-base-200 rounded-lg p-3">
-        <div className="text-xs text-base-content/60 mb-2">
+        <div className="text-xs text-muted mb-2">
           Data Points ({event.dataPoints.length})
         </div>
         <div className="max-h-32 overflow-auto">
@@ -178,7 +178,7 @@ const GroupedEventDecodedView: React.FC<GroupedEventDecodedViewProps> = ({ event
               </span>
             ))}
             {event.dataPoints.length > 50 && (
-              <span className="text-xs text-base-content/50 px-1.5 py-0.5">
+              <span className="text-xs text-muted px-1.5 py-0.5">
                 +{event.dataPoints.length - 50} more
               </span>
             )}
@@ -188,7 +188,7 @@ const GroupedEventDecodedView: React.FC<GroupedEventDecodedViewProps> = ({ event
 
       {/* Message IDs */}
       <div className="bg-base-200 rounded-lg p-3">
-        <div className="text-xs text-base-content/60 mb-2">Related Message IDs</div>
+        <div className="text-xs text-muted mb-2">Related Message IDs</div>
         <div className="flex flex-wrap gap-1">
           {event.messageIds.slice(0, 30).map((id) => (
             <span key={id} className="text-xs font-mono px-1.5 py-0.5 bg-base-300 rounded">
@@ -196,7 +196,7 @@ const GroupedEventDecodedView: React.FC<GroupedEventDecodedViewProps> = ({ event
             </span>
           ))}
           {event.messageIds.length > 30 && (
-            <span className="text-xs text-base-content/50 px-1.5 py-0.5">
+            <span className="text-xs text-muted px-1.5 py-0.5">
               +{event.messageIds.length - 30} more
             </span>
           )}

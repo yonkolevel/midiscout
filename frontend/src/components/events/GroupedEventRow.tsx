@@ -20,28 +20,28 @@ const formatDuration = (ms: number): string => {
 const getEventColor = (eventType: string): string => {
   switch (eventType) {
     case 'Note':
-      return '#22c55e'; // green-500
+      return 'rgb(var(--signal-note))';
     case 'ControlChange':
-      return '#3b82f6'; // blue-500
+      return 'rgb(var(--signal-cc))';
     case 'PitchBend':
-      return '#a855f7'; // purple-500
+      return 'rgb(var(--signal-pitch))';
     case 'ChannelPressure':
-      return '#ec4899'; // pink-500
+      return 'rgb(var(--signal-pressure))';
     default:
-      return '#6b7280'; // gray-500
+      return 'rgb(var(--muted))';
   }
 };
 
 const getEventBgClass = (eventType: string): string => {
   switch (eventType) {
     case 'Note':
-      return 'bg-success/10';
+      return 'bg-signal-note/10';
     case 'ControlChange':
-      return 'bg-primary/10';
+      return 'bg-signal-cc/10';
     case 'PitchBend':
-      return 'bg-secondary/10';
+      return 'bg-signal-pitch/10';
     case 'ChannelPressure':
-      return 'bg-accent/10';
+      return 'bg-signal-pressure/10';
     default:
       return 'bg-base-200';
   }
@@ -50,13 +50,13 @@ const getEventBgClass = (eventType: string): string => {
 const getEventTextClass = (eventType: string): string => {
   switch (eventType) {
     case 'Note':
-      return 'text-success';
+      return 'text-signal-note';
     case 'ControlChange':
-      return 'text-primary';
+      return 'text-signal-cc';
     case 'PitchBend':
-      return 'text-secondary';
+      return 'text-signal-pitch';
     case 'ChannelPressure':
-      return 'text-accent';
+      return 'text-signal-pressure';
     default:
       return 'text-base-content';
   }
@@ -117,7 +117,7 @@ export const GroupedEventRow: React.FC<GroupedEventRowProps> = memo(
               <span className={`font-medium text-sm ${getEventTextClass(event.eventType)}`}>
                 {event.eventType}
               </span>
-              <span className="text-base-content/60 text-xs">{getEventLabel()}</span>
+              <span className="text-muted text-xs">{getEventLabel()}</span>
             </div>
           </td>
 
@@ -145,9 +145,9 @@ export const GroupedEventRow: React.FC<GroupedEventRowProps> = memo(
           </td>
 
           {/* Duration */}
-          <td className="px-2 py-1 font-mono text-xs text-base-content/60 w-20 text-right">
+          <td className="px-2 py-1 font-mono text-xs text-muted w-20 text-right">
             {isActive ? (
-              <span className="text-success">{formatDuration(event.duration)}+</span>
+              <span className="text-signal-note">{formatDuration(event.duration)}+</span>
             ) : (
               formatDuration(event.duration)
             )}
@@ -157,7 +157,7 @@ export const GroupedEventRow: React.FC<GroupedEventRowProps> = memo(
           <td className="px-2 py-1 font-mono text-xs w-24 text-right">{getValueDisplay()}</td>
 
           {/* Message count */}
-          <td className="px-2 py-1 text-xs text-base-content/50 w-16 text-center">
+          <td className="px-2 py-1 text-xs text-muted w-16 text-center">
             {event.messageIds.length}
           </td>
 
@@ -192,7 +192,7 @@ export const GroupedEventRow: React.FC<GroupedEventRowProps> = memo(
           <tr className="bg-base-200/30">
             <td colSpan={8} className="p-0">
               <div id={`event-details-${event.id}`} className="px-4 py-2 pl-10 text-xs">
-                <div className="text-base-content/50 mb-1">
+                <div className="text-muted mb-1">
                   {event.messageIds.length} message{event.messageIds.length !== 1 ? 's' : ''}
                 </div>
                 <div className="flex flex-wrap gap-1">
@@ -202,12 +202,12 @@ export const GroupedEventRow: React.FC<GroupedEventRowProps> = memo(
                     </span>
                   ))}
                   {event.messageIds.length > 20 && (
-                    <span className="px-1.5 py-0.5 text-base-content/50">
+                    <span className="px-1.5 py-0.5 text-muted">
                       +{event.messageIds.length - 20} more
                     </span>
                   )}
                 </div>
-                <div className="mt-2 text-base-content/50">
+                <div className="mt-2 text-muted">
                   <span className="mr-4">Device: {event.deviceId}</span>
                   <span className="mr-4">Start: {event.startTime}ms</span>
                   {event.endTime && <span>End: {event.endTime}ms</span>}

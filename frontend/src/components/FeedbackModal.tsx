@@ -133,7 +133,7 @@ const FeedbackModal: React.FunctionComponent<IModalProps> = (props) => {
         ></textarea>
 
         <button
-          className='btn btn-primary mt-4 block w-full text-white'
+          className='btn btn-primary mt-4 block w-full text-primary-content'
           onClick={submitFeedback}
         >
           Share Feedback

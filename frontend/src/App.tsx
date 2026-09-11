@@ -40,10 +40,12 @@ import posthog from 'posthog-js';
 import { blocksStreamKeyboard } from './utils/keyboardScope';
 import { useSelection } from './hooks/useSelection';
 import { useLocalStorage } from './hooks/useLocalStorage';
+import { useAppearance } from './hooks/useAppearance';
 import { useGroupedEvents } from './hooks/useGroupedEvents';
 import { useProfiles } from './hooks/useProfiles';
 
 function App() {
+  const appearance = useAppearance();
   const { releases, releaseNote } = useNoteReleases();
   const [workspacePage, setWorkspacePage] = useState<'preferences' | 'about' | null>(null);
   const [exportRequest, setExportRequest] = useState(0);
@@ -533,7 +535,7 @@ function App() {
 
         {/* Main Content */}
         <main tabIndex={-1} className="flex flex-col min-w-0 h-screen overflow-hidden">
-          <div role="region" aria-label="Workspace status" tabIndex={0} className="shrink-0 max-h-[16vh] overflow-y-auto break-words">
+          <div role="region" aria-label="Workspace status" tabIndex={0} className="workspace-status shrink-0 overflow-y-auto break-words">
           {exportStatus && <div role="status" className="px-4 py-2 text-sm">{exportStatus}</div>}
           {exportError && <div role="alert" className="px-4 py-2 text-sm text-error">{exportError}
             {exportRetry && <button className="btn btn-xs ml-2" onClick={() => exportSnapshot(exportRetry.format, exportRetry.ids)}>Retry export</button>}
@@ -651,7 +653,7 @@ function App() {
 
               {/* Footer */}
               <div className="px-4 py-2 border-t border-subtle bg-base-200 flex-shrink-0">
-                <div className="text-xs text-base-content/60">
+                <div className="text-xs text-muted">
                   {midiMessages.length} messages received
                 </div>
               </div>
@@ -671,7 +673,7 @@ function App() {
 
       <DesktopCommands actions={desktopActions} />
       <FeedbackModal />
-      {workspacePage && <WorkspaceDialog page={workspacePage} sidebarCollapsed={sidebarCollapsed} onSidebarCollapsedChange={setSidebarCollapsed} onClose={() => setWorkspacePage(null)} />}
+      {workspacePage && <WorkspaceDialog page={workspacePage} {...appearance} sidebarCollapsed={sidebarCollapsed} onSidebarCollapsedChange={setSidebarCollapsed} onClose={() => setWorkspacePage(null)} />}
 
       {profileDeletion && <ConfirmCaptureDialog
         title="Delete saved profile?"

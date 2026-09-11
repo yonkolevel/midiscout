@@ -7,7 +7,7 @@ const TrashFill: React.FunctionComponent<Props> = ({ className, ...props }) => (
     xmlns='http://www.w3.org/2000/svg'
     width={15.808}
     height={19.076}
-    className={className || 'text-white'}
+    className={className}
     {...props}
   >
     <path

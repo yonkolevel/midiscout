@@ -1,12 +1,4 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
-
 /* The shell owns overflow; streams and panels scroll independently. */
 #App { overflow: hidden; }
-#App :is(button, summary, input, select, a, [tabindex]):focus-visible {
-  outline: 2px solid currentColor;
-  outline-offset: 2px;
-}
 .stream-workspace { overflow-anchor: none; }
 .desktop-overflow[open] > summary { outline: 1px solid currentColor; }

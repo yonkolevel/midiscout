@@ -10,27 +10,27 @@ interface IMessageDetailModalProps {
 
 const ColorsByNoteType: Record<MessageType, string> = {
   // Channel Voice Messages
-  NoteOn: 'text-green',
-  NoteOff: 'text-green',
-  ControlChange: 'text-orange',
-  ProgramChange: 'text-pink',
-  PitchBend: 'text-blue',
-  Aftertouch: 'text-blue',
-  ChannelPressure: 'text-blue',
+  NoteOn: 'text-signal-note',
+  NoteOff: 'text-signal-note',
+  ControlChange: 'text-signal-cc',
+  ProgramChange: 'text-signal-pressure',
+  PitchBend: 'text-signal-pitch',
+  Aftertouch: 'text-signal-pressure',
+  ChannelPressure: 'text-signal-pressure',
   // System Exclusive
-  SysEx: 'text-purple',
+  SysEx: 'text-signal-system',
   // System Common
-  SongPosition: 'text-yellow',
-  SongSelect: 'text-yellow',
-  TuneRequest: 'text-yellow',
-  QuarterFrame: 'text-yellow',
+  SongPosition: 'text-signal-system',
+  SongSelect: 'text-signal-system',
+  TuneRequest: 'text-signal-system',
+  QuarterFrame: 'text-signal-system',
   // System Real-Time
-  TimingClock: 'text-base-content/60',
-  Start: 'text-green',
-  Continue: 'text-green',
-  Stop: 'text-red',
-  ActiveSensing: 'text-base-content/40',
-  Reset: 'text-red',
+  TimingClock: 'text-muted',
+  Start: 'text-signal-note',
+  Continue: 'text-signal-note',
+  Stop: 'text-error',
+  ActiveSensing: 'text-muted',
+  Reset: 'text-error',
 };
 
 const MessageDetailModal: React.FunctionComponent<IMessageDetailModalProps> = ({
@@ -64,36 +64,36 @@ const MessageDetailModal: React.FunctionComponent<IMessageDetailModalProps> = ({
 
         <div className='space-y-3'>
           <div className='flex justify-between border-b border-base-300 pb-2'>
-            <span className='text-base-content/60'>ID</span>
+            <span className='text-muted'>ID</span>
             <span className='font-mono'>{message.ID}</span>
           </div>
 
           <div className='flex justify-between border-b border-base-300 pb-2'>
-            <span className='text-base-content/60'>Type</span>
+            <span className='text-muted'>Type</span>
             <span className={`font-semibold ${ColorsByNoteType[message.Type]}`}>
               {message.Type}
             </span>
           </div>
 
           <div className='flex justify-between border-b border-base-300 pb-2'>
-            <span className='text-base-content/60'>Channel</span>
+            <span className='text-muted'>Channel</span>
             <span className='font-mono'>{message.Channel}</span>
           </div>
 
           <div className='flex justify-between border-b border-base-300 pb-2'>
-            <span className='text-base-content/60'>Device ID</span>
+            <span className='text-muted'>Device ID</span>
             <span className='font-mono text-sm truncate max-w-[200px]'>
               {message.DeviceID}
             </span>
           </div>
 
           <div className='flex justify-between border-b border-base-300 pb-2'>
-            <span className='text-base-content/60'>Note</span>
+            <span className='text-muted'>Note</span>
             <span className='font-mono'>{message.Note}</span>
           </div>
 
           <div className='flex justify-between pb-2'>
-            <span className='text-base-content/60'>Velocity</span>
+            <span className='text-muted'>Velocity</span>
             <span className='font-mono'>{message.Velocity}</span>
           </div>
         </div>

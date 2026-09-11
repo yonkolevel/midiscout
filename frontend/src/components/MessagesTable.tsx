@@ -19,24 +19,24 @@ interface IMessagesTableProps {
 
 const ColorsByNoteType: Record<MessageType, string> = {
   // Channel Voice Messages
-  NoteOn: 'bg-success',
-  NoteOff: 'bg-success',
-  ControlChange: 'bg-primary',
-  ProgramChange: 'bg-accent',
-  PitchBend: 'bg-secondary',
-  Aftertouch: 'bg-secondary',
-  ChannelPressure: 'bg-secondary',
+  NoteOn: 'bg-signal-note',
+  NoteOff: 'bg-signal-note',
+  ControlChange: 'bg-signal-cc',
+  ProgramChange: 'bg-signal-pressure',
+  PitchBend: 'bg-signal-pitch',
+  Aftertouch: 'bg-signal-pressure',
+  ChannelPressure: 'bg-signal-pressure',
   // System Exclusive
-  SysEx: 'bg-info',
+  SysEx: 'bg-signal-system',
   // System Common
-  SongPosition: 'bg-warning',
-  SongSelect: 'bg-warning',
-  TuneRequest: 'bg-warning',
-  QuarterFrame: 'bg-warning',
+  SongPosition: 'bg-signal-system',
+  SongSelect: 'bg-signal-system',
+  TuneRequest: 'bg-signal-system',
+  QuarterFrame: 'bg-signal-system',
   // System Real-Time
   TimingClock: 'bg-base-content/40',
-  Start: 'bg-success',
-  Continue: 'bg-success',
+  Start: 'bg-signal-note',
+  Continue: 'bg-signal-note',
   Stop: 'bg-error',
   ActiveSensing: 'bg-base-content/30',
   Reset: 'bg-error',
@@ -188,7 +188,7 @@ const MessagesTable: React.FunctionComponent<IMessagesTableProps> = ({
                   <td className="table-cell w-8">
                     <span className={`status-dot ${ColorsByNoteType[row.Type]}`} />
                   </td>
-                  <td className="table-cell text-base-content/60 font-mono text-xs">
+                  <td className="table-cell text-muted font-mono text-xs">
                     {row.ID}
                   </td>
                   <td className="table-cell">{row.Type}</td>
@@ -200,7 +200,7 @@ const MessagesTable: React.FunctionComponent<IMessagesTableProps> = ({
           </tbody>
         </table>
         {sortedData.length === 0 && (
-          <div role="status" className="flex items-center justify-center h-32 text-base-content/50 text-sm">
+          <div role="status" className="flex items-center justify-center h-32 text-muted text-sm">
             {emptyMessage}
           </div>
         )}

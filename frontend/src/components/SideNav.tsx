@@ -149,7 +149,7 @@ const SideNav: React.FunctionComponent<SideNavProps> = ({
               className={`w-8 h-8 rounded flex items-center justify-center transition-colors ${
                 selectedDevice === device.id
                   ? 'bg-secondary/20 text-secondary'
-                  : 'hover:bg-subtle text-base-content/60'
+                  : 'hover:bg-subtle text-muted'
               }`}
               onClick={() => handleDeviceClick(device.id)}
               aria-pressed={selectedDevice === device.id}
@@ -159,14 +159,14 @@ const SideNav: React.FunctionComponent<SideNavProps> = ({
             </button>
           ))}
           {appMode === 'monitor' && devices.length > 5 && (
-            <span className="text-xxs text-base-content/40">+{devices.length - 5}</span>
+            <span className="text-xxs text-muted">+{devices.length - 5}</span>
           )}
         </div>
 
         {/* Collapsed footer */}
         <div className="p-2 border-t border-subtle">
           <button
-            className="w-8 h-8 flex items-center justify-center text-base-content/60 hover:text-base-content hover:bg-subtle rounded transition-colors"
+            className="w-8 h-8 flex items-center justify-center text-muted hover:text-base-content hover:bg-subtle rounded transition-colors"
             onClick={() => {
               const modal = document.getElementById('my_modal_5') as HTMLDialogElement;
               modal?.showModal();
@@ -185,7 +185,7 @@ const SideNav: React.FunctionComponent<SideNavProps> = ({
     <div className="flex flex-col h-full bg-base-300 border-r border-subtle">
       {/* Header with collapse button */}
       <div className="flex items-center justify-between px-3 py-2 border-b border-subtle">
-        <span className="text-xs font-semibold text-base-content/60 uppercase tracking-wider">
+        <span className="text-xs font-semibold text-muted uppercase tracking-wider">
           {appMode === 'monitor' ? 'Devices' : 'Profiles / Output'}
         </span>
         <button
@@ -207,7 +207,7 @@ const SideNav: React.FunctionComponent<SideNavProps> = ({
             defaultExpanded={true}
           >
             {profiles.length === 0 ? (
-              <div className="px-3 py-4 text-xs text-base-content/50">
+              <div className="px-3 py-4 text-xs text-muted">
                 {profileLibraryReady && !profileLibraryWarnings ? 'No profiles saved yet' : 'Profile library unavailable or incomplete. See library status.'}
               </div>
             ) : (
@@ -265,7 +265,7 @@ const SideNav: React.FunctionComponent<SideNavProps> = ({
               count={devices.length}
             >
               {devices.length === 0 ? (
-                <div className="px-3 py-4 text-xs text-base-content/50">
+                <div className="px-3 py-4 text-xs text-muted">
                   No MIDI devices connected
                 </div>
               ) : (
@@ -361,7 +361,7 @@ const SideNav: React.FunctionComponent<SideNavProps> = ({
       {/* Footer */}
       <div className="p-3 border-t border-subtle">
         <button
-          className="flex items-center gap-2 w-full px-3 py-2 text-xs text-base-content/60 hover:text-base-content hover:bg-subtle rounded-md transition-colors"
+          className="flex items-center gap-2 w-full px-3 py-2 text-xs text-muted hover:text-base-content hover:bg-subtle rounded-md transition-colors"
           onClick={() => {
             const modal = document.getElementById('my_modal_5') as HTMLDialogElement;
             modal?.showModal();

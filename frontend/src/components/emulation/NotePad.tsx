@@ -52,7 +52,7 @@ const NotePad: React.FC<NotePadProps> = ({ releaseNote, outputRoute, control, di
     <div className="flex flex-col items-center gap-1">
       <button
         className={`w-full h-16 rounded-lg border-2 transition-all text-xs font-medium select-none touch-none
-          ${pressed ? 'bg-success/30 border-success text-success' : 'bg-base-200 border-subtle hover:border-base-content/30 text-base-content/70'}
+          ${pressed ? 'bg-success/30 border-success text-success' : 'bg-base-200 border-subtle hover:border-base-content/30 text-muted'}
           ${disabled ? 'opacity-50 cursor-not-allowed' : ''}`}
         disabled={disabled}
         aria-pressed={pressed}
@@ -75,7 +75,7 @@ const NotePad: React.FC<NotePadProps> = ({ releaseNote, outputRoute, control, di
       >
         {control.name}
       </button>
-      <span className="text-xxs text-base-content/40">Ch {control.channel}</span>
+      <span className="text-xxs text-muted">Ch {control.channel}</span>
       {error && <p role="alert" className="text-xs text-error">{error}</p>}
     </div>
   );

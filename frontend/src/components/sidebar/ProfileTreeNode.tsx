@@ -37,11 +37,11 @@ const ProfileTreeNode: React.FC<ProfileTreeNodeProps> = ({
       className={`tree-node group ${isSelected ? 'tree-node-selected' : ''}`}
     >
       <button className="flex min-w-0 flex-1 items-center gap-2 text-left" onClick={onClick} aria-pressed={isSelected} aria-label={name}>
-      <span className="tree-node-icon text-base-content/60">
+      <span className="tree-node-icon text-muted">
         <ProfileIcon />
       </span>
       <span className="flex-1 truncate text-sm">{name}</span>
-      <span className="badge badge-xs badge-ghost text-base-content/40">{controlCount}</span>
+      <span className="badge badge-xs badge-ghost text-muted">{controlCount}</span>
       </button>
       <button
         className="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus:opacity-100 transition-opacity p-1 hover:bg-error/10 hover:text-error rounded"

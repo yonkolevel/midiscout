@@ -20,34 +20,34 @@ type Tab = 'decoded' | 'raw';
 
 const ColorsByNoteType: Record<MessageType, string> = {
   // Channel Voice Messages
-  NoteOn: 'bg-success',
-  NoteOff: 'bg-success',
-  ControlChange: 'bg-primary',
-  ProgramChange: 'bg-accent',
-  PitchBend: 'bg-secondary',
-  Aftertouch: 'bg-secondary',
-  ChannelPressure: 'bg-secondary',
+  NoteOn: 'bg-signal-note',
+  NoteOff: 'bg-signal-note',
+  ControlChange: 'bg-signal-cc',
+  ProgramChange: 'bg-signal-pressure',
+  PitchBend: 'bg-signal-pitch',
+  Aftertouch: 'bg-signal-pressure',
+  ChannelPressure: 'bg-signal-pressure',
   // System Exclusive
-  SysEx: 'bg-info',
+  SysEx: 'bg-signal-system',
   // System Common
-  SongPosition: 'bg-warning',
-  SongSelect: 'bg-warning',
-  TuneRequest: 'bg-warning',
-  QuarterFrame: 'bg-warning',
+  SongPosition: 'bg-signal-system',
+  SongSelect: 'bg-signal-system',
+  TuneRequest: 'bg-signal-system',
+  QuarterFrame: 'bg-signal-system',
   // System Real-Time
   TimingClock: 'bg-base-content/40',
-  Start: 'bg-success',
-  Continue: 'bg-success',
+  Start: 'bg-signal-note',
+  Continue: 'bg-signal-note',
   Stop: 'bg-error',
   ActiveSensing: 'bg-base-content/30',
   Reset: 'bg-error',
 };
 
 const ColorsByEventType: Record<EventType, string> = {
-  Note: 'bg-success',
-  ControlChange: 'bg-primary',
-  PitchBend: 'bg-secondary',
-  ChannelPressure: 'bg-accent',
+  Note: 'bg-signal-note',
+  ControlChange: 'bg-signal-cc',
+  PitchBend: 'bg-signal-pitch',
+  ChannelPressure: 'bg-signal-pressure',
 };
 
 const ChevronDownIcon = () => (

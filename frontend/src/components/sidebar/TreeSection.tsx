@@ -42,10 +42,10 @@ const TreeSection: React.FC<TreeSectionProps> = ({
         onClick={() => setExpanded(!expanded)}
       >
         <ChevronIcon expanded={expanded} />
-        {icon && <span className="tree-node-icon text-base-content/60">{icon}</span>}
+        {icon && <span className="tree-node-icon text-muted">{icon}</span>}
         <span className={`flex-1 text-left ${nested ? 'text-xs' : ''}`}>{title}</span>
         {count !== undefined && (
-          <span className="text-base-content/40">{count}</span>
+          <span className="text-muted">{count}</span>
         )}
       </button>
       {expanded && <div className={nested ? 'ml-2' : 'ml-2'}>{children}</div>}

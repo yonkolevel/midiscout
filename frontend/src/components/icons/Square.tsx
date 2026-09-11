@@ -11,7 +11,7 @@ const SquareFill: React.FunctionComponent<SquareFillProps> = ({
       xmlns='http://www.w3.org/2000/svg'
       width={14.989}
       height={14.598}
-      className={className || 'text-white'}
+      className={className}
       {...props}
     >
       <path

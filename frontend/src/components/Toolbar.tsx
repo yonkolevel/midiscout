@@ -58,7 +58,7 @@ const PlayIcon = () => (
     width={20}
     height={20}
     viewBox="0 0 21 21"
-    className="text-base-content/60"
+    className="text-muted"
   >
     <path
       fill="currentColor"
@@ -253,9 +253,9 @@ const Toolbar: React.FunctionComponent<IToolbarProps> = ({
   return (
     <header className="desktop-toolbar shrink-0 px-3 py-2 border-b border-subtle">
       <div className="flex items-center justify-between gap-2 flex-wrap">
-        <div className="flex items-center rounded-md border border-subtle bg-base-200" aria-label="Application mode">
-          <button className={`toolbar-btn !w-auto px-3 gap-1.5 ${appMode === 'monitor' ? 'toolbar-btn-active' : ''}`} aria-pressed={appMode === 'monitor'} onClick={() => onAppModeChange?.('monitor')} title="Monitor - View incoming MIDI messages"><MonitorIcon /><span>Monitor</span></button>
-          <button className={`toolbar-btn !w-auto px-3 gap-1.5 ${appMode === 'emulate' ? 'toolbar-btn-active' : ''}`} aria-pressed={appMode === 'emulate'} onClick={() => onAppModeChange?.('emulate')} title="Emulate - Send MIDI using device profiles"><EmulateIcon /><span>Emulate</span></button>
+        <div className="flex items-center rounded-md border border-subtle bg-base-200 text-sm" aria-label="Application mode">
+          <button className={`toolbar-btn !w-auto px-2 gap-1.5 ${appMode === 'monitor' ? 'toolbar-btn-active' : ''}`} aria-pressed={appMode === 'monitor'} onClick={() => onAppModeChange?.('monitor')} title="Monitor - View incoming MIDI messages"><MonitorIcon /><span>Monitor</span></button>
+          <button className={`toolbar-btn !w-auto px-2 gap-1.5 ${appMode === 'emulate' ? 'toolbar-btn-active' : ''}`} aria-pressed={appMode === 'emulate'} onClick={() => onAppModeChange?.('emulate')} title="Emulate - Send MIDI using device profiles"><EmulateIcon /><span>Emulate</span></button>
         </div>
         <div className="flex items-center gap-2">
           <button className="btn btn-xs" onClick={onPreferences}>Preferences</button>

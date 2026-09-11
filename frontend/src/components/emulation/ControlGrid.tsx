@@ -15,7 +15,7 @@ interface ControlGridProps {
 const ControlGrid: React.FC<ControlGridProps> = ({ releaseNote, outputRoute, controls, disabled = false, onSend }) => {
   if (controls.length === 0) {
     return (
-      <div className="flex items-center justify-center h-40 text-base-content/40 text-sm">
+      <div className="flex items-center justify-center h-40 text-muted text-sm">
         No controls in this profile
       </div>
     );

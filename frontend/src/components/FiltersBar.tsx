@@ -38,7 +38,7 @@ const FiltersBar: React.FunctionComponent<Props> = ({ filter, onFilterChange }) 
   };
 
   return (
-    <div className="px-3 py-2 border-b border-subtle shrink-0">
+    <div role="region" aria-label="Message filters" tabIndex={0} className="px-3 py-2 border-b border-subtle shrink-0 max-h-[16vh] overflow-y-auto">
       <div className="tab-container flex-wrap">
         {filters.map((option) => (
           <button
@@ -55,7 +55,7 @@ const FiltersBar: React.FunctionComponent<Props> = ({ filter, onFilterChange }) 
           </button>
         ))}
       </div>
-      {eventFilterFor(filter) === null && <p role="status" className="text-xs text-base-content/60 mt-1">
+      {eventFilterFor(filter) === null && <p role="status" className="text-xs text-muted mt-1">
         This filter requires Messages. Choose All or a groupable type to use Events.
       </p>}
     </div>

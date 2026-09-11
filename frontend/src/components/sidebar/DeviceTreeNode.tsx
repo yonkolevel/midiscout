@@ -24,7 +24,7 @@ const StarIcon: React.FC<{ filled: boolean }> = ({ filled }) => (
     fill={filled ? 'currentColor' : 'none'}
     stroke="currentColor"
     strokeWidth={2}
-    className={filled ? 'text-primary' : 'text-base-content/30'}
+    className={filled ? 'text-primary' : 'text-muted'}
   >
     <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
   </svg>
@@ -46,7 +46,7 @@ const DeviceTreeNode: React.FC<DeviceTreeNodeProps> = ({
       <span
         className={`status-dot ${isConnected ? 'bg-success' : 'bg-error'}`}
       />
-      <span className="tree-node-icon text-base-content/60">
+      <span className="tree-node-icon text-muted">
         <MidiIcon />
       </span>
       <span className="flex-1 truncate text-sm">{name}</span>

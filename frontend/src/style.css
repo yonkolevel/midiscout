@@ -4,16 +4,42 @@
 
 @layer base {
   html {
-    font-family: 'Open Sans', sans-serif;
+    @apply font-sans;
     height: 100%;
     overflow: hidden;
+  }
+
+  body { min-width: 0; }
+  :is(table, .font-mono) { font-variant-numeric: tabular-nums slashed-zero; }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation: none !important;
+      transition: none !important;
+      scroll-behavior: auto !important;
+    }
   }
 }
 
 @layer components {
+  .workspace-status { max-height: 16vh; }
+  /* Page zoom reduces the CSS viewport. Keep one scrollable diagnostic budget
+     while reserving room for both the stream and the open inspector. */
+  @media (max-height: 520px) {
+    .workspace-status { max-height: min(16vh, 2rem); }
+  }
+
+  /* Form boundaries are meaningful; separators can remain quieter. */
+  .select-bordered, .input-bordered, .checkbox, .range {
+    @apply border-medium;
+  }
+  .btn { height: auto; min-height: 3rem; white-space: normal; }
+  .btn-sm { min-height: 2rem; }
+  .btn-xs { min-height: 1.5rem; }
+  .modal-box { max-height: calc(100dvh - 2rem); overflow-y: auto; }
+
   /* Tree sidebar styles */
   .tree-section-header {
-    @apply flex items-center gap-2 px-3 py-2 text-xs font-semibold uppercase tracking-wider text-base-content/60 cursor-pointer hover:bg-subtle select-none;
+    @apply flex items-center gap-2 px-3 py-2 text-xs font-semibold uppercase tracking-wider text-muted cursor-pointer hover:bg-subtle select-none;
   }
 
   .tree-node {
@@ -38,7 +64,7 @@
   }
 
   .tab-pill-inactive {
-    @apply text-base-content/70 hover:bg-base-300 hover:text-base-content;
+    @apply text-muted hover:bg-base-300 hover:text-base-content;
   }
 
   .tab-pill-active {
@@ -64,7 +90,7 @@
   }
 
   .table-header-cell {
-    @apply px-3 py-2 text-xs font-semibold uppercase tracking-wider text-base-content/60 cursor-pointer hover:text-base-content select-none;
+    @apply px-3 py-2 text-xs font-semibold uppercase tracking-wider text-muted cursor-pointer hover:text-base-content select-none;
   }
 
   .table-cell {
@@ -101,4 +127,16 @@
   .resize-handle:hover::after {
     @apply bg-primary;
   }
+}
+
+@layer utilities {
+  /* After DaisyUI component focus rules: alpha borders/outlines are not a
+     sufficient keyboard indicator on either appearance's neutral surfaces. */
+  :is(button, summary, input, select, a, [tabindex]):focus-visible {
+    @apply outline outline-2 outline-primary;
+    outline-offset: 2px;
+  }
+  :is(input, select):focus-visible { @apply border-medium; }
+  /* Keep inset row focus visible inside independently scrolling tables. */
+  [role="row"]:focus-visible { outline-offset: -2px; }
 }
