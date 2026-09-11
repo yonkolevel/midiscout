@@ -4,7 +4,6 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import App from '../App';
 import { createWailsBridge } from '../test/wailsBridge';
 
-vi.mock('posthog-js', () => ({ default: { init: vi.fn(), capture: vi.fn(), setPersonProperties: vi.fn() } }));
 
 let media: EventTarget & { matches: boolean };
 beforeEach(() => {

@@ -51,6 +51,7 @@ export function createWailsBridge() {
       names.forEach((name) => listeners.delete(name));
     },
     EventsEmit: vi.fn(),
+    BrowserOpenURL: vi.fn(),
   };
   return {
     app,

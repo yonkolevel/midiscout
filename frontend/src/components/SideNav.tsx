@@ -20,6 +20,7 @@ interface SideNavProps {
   onSelectedDeviceChange?: (device: string | undefined) => void;
   onToggleFavorite?: (deviceId: string) => void;
   onToggleCollapse?: () => void;
+  onFeedback: () => void;
   // Virtual destination and output spy props
   isVirtualEnabled?: boolean;
   onToggleVirtual?: (enabled: boolean) => void;
@@ -93,6 +94,7 @@ const SideNav: React.FunctionComponent<SideNavProps> = ({
   onSelectedDeviceChange,
   onToggleFavorite,
   onToggleCollapse,
+  onFeedback,
   isVirtualEnabled = false,
   onToggleVirtual,
   isVirtualOutputEnabled = false,
@@ -167,10 +169,7 @@ const SideNav: React.FunctionComponent<SideNavProps> = ({
         <div className="p-2 border-t border-subtle">
           <button
             className="w-8 h-8 flex items-center justify-center text-muted hover:text-base-content hover:bg-subtle rounded transition-colors"
-            onClick={() => {
-              const modal = document.getElementById('my_modal_5') as HTMLDialogElement;
-              modal?.showModal();
-            }}
+            onClick={onFeedback}
             title="Share feedback"
           >
             <EllipsisMessage />
@@ -362,10 +361,7 @@ const SideNav: React.FunctionComponent<SideNavProps> = ({
       <div className="p-3 border-t border-subtle">
         <button
           className="flex items-center gap-2 w-full px-3 py-2 text-xs text-muted hover:text-base-content hover:bg-subtle rounded-md transition-colors"
-          onClick={() => {
-            const modal = document.getElementById('my_modal_5') as HTMLDialogElement;
-            modal?.showModal();
-          }}
+          onClick={onFeedback}
         >
           <EllipsisMessage />
           Share feedback

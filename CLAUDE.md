@@ -161,4 +161,4 @@ GitHub Actions (`.github/workflows/ci.yml`) builds on tag push:
 - macOS Universal binary (signed + notarized)
 - Windows AMD64 (signed)
 
-Required secrets: `VITE_POSTHOG_API_KEY`, Apple/Windows signing credentials
+Required secrets: Apple/Windows signing credentials. No analytics API key is required; MIDIScout does not collect analytics.

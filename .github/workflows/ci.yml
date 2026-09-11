@@ -63,10 +63,6 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Create frontend .env file
-        run: |
-          echo "VITE_POSTHOG_API_KEY=${{ secrets.VITE_POSTHOG_API_KEY }}" > ./frontend/.env
-
       - name: Install Linux build dependencies
         if: matrix.build.platform == 'linux/amd64'
         run: |

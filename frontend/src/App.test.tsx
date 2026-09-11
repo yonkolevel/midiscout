@@ -7,9 +7,6 @@ import App from './App';
 import { MIDIMessage, MessageType } from './types';
 import { createWailsBridge } from './test/wailsBridge';
 
-vi.mock('posthog-js', () => ({ default: {
-  init: vi.fn(), capture: vi.fn(), setPersonProperties: vi.fn(),
-} }));
 
 let bridge: ReturnType<typeof createWailsBridge>;
 const subscriptions = [

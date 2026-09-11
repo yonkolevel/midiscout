@@ -1,5 +1,7 @@
 # MIDIScout Monetization Plan
 
+> Historical roadmap. As of 2026-09-11, PostHog analytics and surveys have been removed by owner direction, with no replacement analytics. The infrastructure rows below describe the previous implementation, not the current stack. Support now uses static links and explicitly copied local diagnostics.
+
 ## Current State Assessment
 
 ### Implemented Features (Complete)

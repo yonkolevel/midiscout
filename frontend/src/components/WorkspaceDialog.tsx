@@ -8,12 +8,19 @@ interface WorkspaceDialogProps {
   appearanceError: string;
   sidebarCollapsed: boolean;
   onSidebarCollapsedChange: (collapsed: boolean) => void;
+  onPrivacy: () => void;
   onClose: () => void;
 }
 
-export default function WorkspaceDialog({ page, appearance, changeAppearance, appearanceError, sidebarCollapsed, onSidebarCollapsedChange, onClose }: WorkspaceDialogProps) {
+export default function WorkspaceDialog({ page, appearance, changeAppearance, appearanceError, sidebarCollapsed, onSidebarCollapsedChange, onPrivacy, onClose }: WorkspaceDialogProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const close = useRef<HTMLButtonElement>(null);
+  const privacy = useRef<HTMLHeadingElement>(null);
+  const previousPage = useRef(page);
+  useEffect(() => {
+    if (previousPage.current === 'about' && page === 'preferences') privacy.current?.focus();
+    previousPage.current = page;
+  }, [page]);
   const title = page === 'preferences' ? 'Preferences' : 'About MIDIScout';
   useEffect(() => {
     const invoker = document.activeElement as HTMLElement | null;
@@ -43,7 +50,16 @@ export default function WorkspaceDialog({ page, appearance, changeAppearance, ap
         <legend className="font-medium">Workspace</legend>
         <label className="flex items-center gap-2"><input type="checkbox" className="checkbox checkbox-sm" checked={sidebarCollapsed} onChange={(event) => onSidebarCollapsedChange(event.target.checked)} />Collapse sidebar</label>
         <p className="text-sm mt-2">Workspace preferences are saved on this device.</p>
-      </fieldset></> : <p className="py-4">MIDIScout monitors MIDI messages and emulates controls using saved device profiles.</p>}
+      </fieldset>
+      <section aria-labelledby="privacy-heading" className="py-4">
+        <h3 ref={privacy} tabIndex={-1} id="privacy-heading" className="font-medium">Privacy</h3>
+        <p className="text-sm mt-2">MIDIScout does not collect analytics or send device names, MIDI messages or profiles to an analytics service. There are no remote surveys or session recordings.</p>
+        <p className="text-sm mt-2">Share feedback in the sidebar offers a support link and local diagnostics that you can preview and explicitly copy. Nothing is sent automatically. Opening GitHub uses your browser and its privacy settings.</p>
+        <p className="text-sm mt-2">This does not delete data sent by older versions or change your saved workspace preferences.</p>
+      </section></> : <>
+        <p className="py-4">MIDIScout monitors MIDI messages and emulates controls using saved device profiles.</p>
+        <button className="btn" onClick={onPrivacy}>Privacy preferences</button>
+      </>}
       <div className="modal-action"><button ref={close} className="btn" onClick={onClose}>Close {page === 'preferences' ? 'Preferences' : 'About'}</button></div>
     </div>
   </dialog>;

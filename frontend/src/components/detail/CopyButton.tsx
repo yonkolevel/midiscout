@@ -29,6 +29,7 @@ export default function CopyButton({ value, subject }: CopyButtonProps) {
   };
   return <span className="inline-flex items-center gap-2 ml-2">
     <button type="button" className="btn btn-xs btn-ghost" onClick={copy} aria-disabled={request?.status === 'pending'}>Copy {subject}</button>
+    {request?.status === 'pending' && <span role="status" className="text-xs">Copying {subject}…</span>}
     {request?.status === 'success' && <span role="status" className="text-xs">Copied {subject}</span>}
     {request?.status === 'failure' && <span role="alert" className="text-xs text-error">Could not copy {subject}. Try again.</span>}
   </span>;

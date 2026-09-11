@@ -2,7 +2,6 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import App from '../App';
 import { createWailsBridge } from '../test/wailsBridge';
-vi.mock('posthog-js', () => ({ default: { init:vi.fn(), capture:vi.fn(), setPersonProperties:vi.fn() } }));
 let bridge: ReturnType<typeof createWailsBridge>;
 beforeEach(() => {
   localStorage.clear(); localStorage.setItem('midiscout-app-mode','"emulate"');

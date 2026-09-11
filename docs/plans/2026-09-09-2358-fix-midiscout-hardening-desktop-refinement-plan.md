@@ -42,6 +42,7 @@ The existing feature set is useful, but concurrency and clock defects can corrup
 
 - **Implement the full audit, including UI refinement.** The user chose this over release-blocker-only or concrete-fixes-only work. Governs R1–R30. (session-settled: user-directed — chosen over narrower fixes: the requested scope includes the broader desktop, dependency, and release recommendations.)
 - **Retain the current product and framework.** A rewrite does not solve the observed reliability problems. This is the audit's recommendation, not permission for a new architecture. Governs R30.
+- **Remove PostHog entirely; do not replace analytics.** On 2026-09-11 the owner answered “just remove posthog” after reviewing the SDK-revocation evidence and alternatives. This supersedes the earlier minimal opt-in analytics default. Static support links and explicitly copied local diagnostics remain; no remote surveys, rating/free-text telemetry, substitute transport, or nonfunctional consent switch. Preferences explains the no-analytics behavior and About reaches that same Privacy section with focus restoration. Governs R17–R18/U12. (session-settled: user-directed — chosen over retaining either the SDK or a direct capture API.)
 - **Use a quiet, warm instrument-panel direction.** Precision and reduced uncertainty take precedence over decoration. This is the user-approved direction for this audit, not an existing Yonko Level design specification. Governs R14–R18. (session-settled: user-approved — chosen over a new visual identity: retain the existing warm orange and refine usability.)
 
 ### Requirements
@@ -67,8 +68,8 @@ The existing feature set is useful, but concurrency and clock defects can corrup
 - R14. All controls remain reachable at the supported 768×590 minimum and at 1024×768. Toolbar overflow, sidebar collapse, and inspector sizing adapt without clipping or hiding the remaining stream workspace.
 - R15. Rows and controls support keyboard operation, semantic selection/expansion, visible focus, and relevant native menu commands. Emulation sends remain explicit and must not leave notes sounding after an interrupted interaction.
 - R16. Monitor and Emulate expose contextual controls, truthful Capturing/Paused state, and explicit Follow live behavior. Follow live starts On; scrolling away, selecting/inspecting a row, or choosing a non-chronological sort switches it Off without pausing capture. Explicit On restores newest-first chronological order and reveals the newest matching row without clearing selection or inspection. Preserve On/Off across mode/view changes, stable selection under traffic, and existing persisted workspace preferences.
-- R17. Appearance supports system/light/dark, local typography, tabular numeric alignment, legible density, and reduced motion. A persistent keyboard-reachable Preferences entry and matching native command work in both modes with the sidebar collapsed; Preferences owns appearance and analytics consent. Status meaning does not rely on color alone.
-- R18. Analytics are disclosed and opt-in, with no raw device names or MIDI content. Preferences owns the consent control, and About privacy access opens that same control; revocation remains available and closing Preferences restores focus. Feedback remains useful when analytics are disabled or the remote survey is unavailable.
+- R17. Appearance supports system/light/dark, local typography, tabular numeric alignment, legible density, and reduced motion. A persistent keyboard-reachable Preferences entry and matching native command work in both modes with the sidebar collapsed; Preferences owns appearance and truthful Privacy information. Status meaning does not rely on color alone.
+- R18. Remove PostHog and all analytics/survey collection, dependencies, initialization, device/person-property reporting, and build-key requirements; introduce no replacement analytics. Existing analytics settings cannot re-enable collection. Preferences explains this behavior and About opens/focuses that same Privacy section; closing restores invoking focus. Static support links and explicitly copied local diagnostics remain useful offline, with no automatic send or remote survey dependency.
 - R19. Retention and rendering remain bounded during sustained streams and long active events. Zero capture loss is a correctness prerequisite for both full performance workloads: reconcile generated, admitted, and emitted supported-message totals, accounting separately for disabled-message defaults, retention eviction, and visual sample reduction. Counts remain truthful, and performance meets the budgets in Success Criteria.
 
 #### Contributor and release confidence
@@ -87,12 +88,12 @@ The existing feature set is useful, but concurrency and clock defects can corrup
 
 ### Approved Defaults and Deferred Questions
 
-The receiving user explicitly approved these defaults and the six review resolutions after their trade-offs were presented. They do not authorize inventing credentials, weakening protection, or claiming an established design system. (session-settled: user-approved — chosen over unresolved implementation choices: use explicit recording, opt-in privacy, truthful data, predictable navigation, and fail-closed release gates. Governs R2, R6, R9, R11–R19, R22–R27.)
+The receiving user explicitly approved these defaults and the six review resolutions after their trade-offs were presented; the 2026-09-11 removal decision above supersedes the original opt-in analytics default. They do not authorize inventing credentials, weakening protection, or claiming an established design system. (session-settled: user-approved — chosen over unresolved implementation choices: use explicit recording, no analytics, truthful data, predictable navigation, and fail-closed release gates. Governs R2, R6, R9, R11–R19, R22–R27.)
 
 | Topic | Proposed default / bounded decision | Gate |
 |---|---|---|
 | Recording from Paused | Apply R6 through an explicit user action. Backend session ownership controls restoration; pause is unavailable during an active recording except by ending that session. | No launch blocker. Surface the behavior in the recording UI and tests. |
-| Analytics | Default off until the user opts in. Existing installations without recorded consent remain off. Minimal allowlisted product events only after consent; no session replay or device names. | No launch blocker. Confirm any request to retain an opt-out model before implementing it. |
+| Analytics | Remove PostHog entirely with no replacement collection, including for legacy installations with saved consent. Keep truthful Privacy information and static support/local diagnostics. | Owner-directed 2026-09-11; supersedes the earlier opt-in default. SDK/transport/revocation implementation is no longer required. |
 | Destructive actions | Use accessible confirmation rather than a new undo/history subsystem. Raw-message deletion operates in Messages; it is not inferred from hidden selections in Events or Emulate. | No launch blocker. |
 | Bundle identifier | Retain `com.wails.MIDIScout` while fixing visible branding/version metadata. Assess preference, profile-path, signing, and OS identity effects before proposing a replacement. | Deferred owner decision Q1; blocks identifier migration only. |
 | Signing and release protection | Use existing authorized facilities only with owner evidence of exclusive protected-environment credential scope; repository/organization copies accessible to PR workflows are incompatible. Do not buy certificates, extract credentials, create secrets, or weaken protection. | Deferred owner gate Q2; missing provider, environment approval, or secret-isolation evidence blocks signed-distribution acceptance. Remediation requires separate owner authorization. |
@@ -268,7 +269,7 @@ At execution, inspect `git status`, `git worktree list`, and remote state first.
 | U9 | Scoped export and recoverable operations | `app.go`, `Toolbar.tsx`, `useProfiles.ts` | U5, U7, U8 |
 | U10 | Contextual adaptive desktop shell | `SideNav.tsx`, `Toolbar.tsx`, `main.go` | U5, U6, U7, U9 |
 | U11 | Appearance and typography | `style.css`, `tailwind.config.js`, `index.html` | U10 |
-| U12 | Privacy and offline feedback | `App.tsx`, analytics initialization, `FeedbackModal.tsx` | U10 |
+| U12 | No analytics and offline support | `App.tsx`, PostHog removal, `FeedbackModal.tsx`, Privacy/support, dependency/build-key references | U10 |
 | U13 | Bounded stream performance | stores, grouped hook, both tables | U3, U7, U9, U10 |
 | U14 | Toolchain and dependency modernization | package manifests/locks, `go.mod`, `wails.json` | U1 |
 | U15 | Build identity and About | native metadata, CLI version, About UI | U14 |
@@ -456,7 +457,7 @@ At execution, inspect `git status`, `git worktree list`, and remote state first.
 - Covers AE8. Both supported sizes expose every action, with and without inspector/sidebar; no horizontal page overflow or off-screen toolbar actions.
 - Keyboard reaches device/profile rows, disclosure controls, export choices, and contextual menus with visible focus and semantic selected/expanded state.
 - Both tables test every R16 Follow live transition, including non-chronological sorting, re-enabling while inspection remains open, and mode/view changes; selecting an older event does not lose it to incoming traffic, and workspace preferences survive restart.
-- Preferences opens from keyboard/native menu in either mode with sidebar collapsed; appearance changes and consent revocation work, About opens the same privacy control, and closing restores invoking focus.
+- Preferences opens from keyboard/native menu in either mode with sidebar collapsed; appearance changes work, About opens/focuses the same truthful Privacy section, and closing restores invoking focus. There is no consent switch for removed analytics.
 - Enable MIDI Output is an explicit inline action with pending/error/retry behavior; pointer cancellation, keyboard release, blur, and unmount send any required NoteOff without routing to an unknown target.
 - Native menu capture/view/export commands match button behavior and respect modal/editable context.
 
@@ -482,21 +483,22 @@ At execution, inspect `git status`, `git worktree list`, and remote state first.
 
 ### U12. Make privacy and feedback trustworthy
 
-**Goal:** Let users understand and control analytics without losing feedback/support access.
+**Goal:** Remove analytics while preserving truthful Privacy information and useful offline support.
 
 **Requirements:** R18, R30. **Dependencies:** U10.
 
-**Files:** `frontend/src/App.tsx`, actual PostHog initialization and capture sites located by search, `frontend/src/components/FeedbackModal.tsx`, preference/support components, analytics utility `.test.ts` and integration tests.
+**Files:** `frontend/src/App.tsx`, actual PostHog initialization/capture/import sites, `frontend/src/components/FeedbackModal.tsx`, preference/support components and tests, frontend manifests/lockfile, build-key and related documentation references.
 
-**Approach:** Centralize consent checks before SDK initialization or event emission. Remove device/person-property identification unless a separately approved, consented need exists. Provide a static support/issue link and copyable local diagnostics when the survey cannot be used; send nothing automatically through that fallback.
+**Approach:** Remove the browser SDK and all analytics/survey paths without a replacement transport. Keep a static support/issue link and previewable, explicitly copied local diagnostics; send nothing automatically. Preferences contains truthful Privacy information, not a dummy consent toggle, and About reaches/focuses the same section. Preserve unrelated workspace/profile/appearance preferences; never clear storage indiscriminately.
 
 **Test scenarios:**
-- First run, legacy no-consent storage, and explicit opt-out make no analytics/survey network calls and initialize no replay/autocapture features.
-- Opt-in sends only allowlisted non-identifying events; disabling consent stops collection and clears any queued user-identifying analytics state safely.
-- Offline, absent API key, rejected survey fetch, and empty survey results all expose usable support/feedback controls.
-- Diagnostics include version/platform information but exclude raw device names, MIDI data, filesystem secrets, and credentials unless deliberately supplied by the user.
+- First run, legacy SDK storage, and saved analytics choices (including formerly enabled) make no analytics/survey requests through startup, MIDI/topology traffic, both workspaces, Privacy, and support interactions; no replay/autocapture SDK initializes.
+- The lockfile/production bundle/build inputs have no active PostHog dependency, imports, endpoint, or API-key requirement. Historical audit evidence and narrowly identified legacy-storage fixtures are not active integration references.
+- Offline and absent API key expose usable support links and local diagnostic preview/copy; failed clipboard operations show truthful failure and retry without automatic send.
+- Diagnostics include only verified build identity and coarse platform; absent identity says “Build identity unavailable,” and development is labeled only when known. No raw user-agent, device names, MIDI, profile contents, filesystem secrets, or credentials.
+- About and Preferences reach the same Privacy information in both modes with collapsed sidebar, through keyboard/native routes, and closing restores focus.
 
-**Verification:** Mocked SDK and network-observation tests prove the negative privacy paths, and offline UI testing proves the fallback is not a no-op.
+**Verification:** Actual transport-boundary observation and production-bundle/dependency inspection prove absence of collection without replacing an SDK in the privacy fixture. Real offline UI/clipboard-failure recovery proves support is usable. Former opt-in/revocation and remote-survey fetch cases are removed/N/A by the owner decision, not reported as passing implemented features.
 
 ### U13. Bound long-session memory and rendering
 
@@ -531,7 +533,7 @@ At execution, inspect `git status`, `git worktree list`, and remote state first.
 **Test scenarios:**
 - Fresh locked install and frontend production/test builds succeed without generating an alternative lockfile.
 - Clean frontend-first Go/root/CLI/Wails builds use declared toolchain versions; CI does not silently use a different major.
-- Removed dependencies have no source/runtime references; packaged/offline UI and analytics consent still function after upgrades.
+- Removed dependencies have no active source/runtime references; packaged/offline UI and static support still function after upgrades, which must not reintroduce analytics.
 - Security/update automation has least privileges, excludes secrets on untrusted events, and reports actionable dependency findings.
 
 **Verification:** Compare dependency audit before/after by affected path, rerun the complete verification matrix, and document any Q3 compatibility impact rather than claiming advisory counts alone prove security.
@@ -643,7 +645,7 @@ A clean snapshot/worktree is required for reproducibility checks. Generated asse
 
 ### UI and Native Matrix
 
-- Browser fixture: production frontend with synthetic Wails/MIDI data; test 768×590 and 1024×768, both views/modes, inspector open/closed, light/dark, keyboard-only, empty/error states, and consent/offline behavior.
+- Browser fixture: production frontend with synthetic Wails/MIDI data; test 768×590 and 1024×768, both views/modes, inspector open/closed, light/dark, keyboard-only, empty/error states, no-analytics behavior, and offline support.
 - Accessibility: focus order and restoration, row semantics, selected/expanded state, keyboard menus, text/non-text contrast, reduced motion, and native VoiceOver/platform accessibility where available.
 - macOS native: Wails WebView rendering, menu commands, save dialog/cancellation, clipboard/link handling, virtual capture, recording-state restoration, and explicit output/NoteOff behavior.
 - Packaged platforms: signed/downloaded macOS, signed Windows with clean WebView2 scenarios, and Linux on the declared baseline under R27. Record exact artifact and host; compilation is not launch validation.
@@ -704,7 +706,7 @@ The successful three-platform build run was `https://github.com/yonkolevel/midis
 | Window clipping, sidebar/toolbar hierarchy, keyboard/native menus | R14, R15 | U6, U10 |
 | Follow live, capture state, contextual mode/output actions | R16 | U5, U10 |
 | Local typography, density, appearance, contrast, reduced motion | R17 | U11 |
-| Analytics disclosure/control and offline feedback | R18 | U12 |
+| No analytics, truthful Privacy, and offline support | R18 | U12 |
 | Unbounded active-event data and mounted-row cost | R19 | U13 |
 | Deterministic tooling, single lockfile, clean-checkout verification | R20 | U1, U14 |
 | Dependency modernization and ongoing security checks | R21 | U14 |

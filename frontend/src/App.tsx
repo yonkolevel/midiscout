@@ -36,7 +36,6 @@ import { AppMode } from './types/profiles';
 import FeedbackModal from './components/FeedbackModal';
 import EmulationView from './components/emulation/EmulationView';
 import RecordProfileModal from './components/emulation/RecordProfileModal';
-import posthog from 'posthog-js';
 import { blocksStreamKeyboard } from './utils/keyboardScope';
 import { useSelection } from './hooks/useSelection';
 import { useLocalStorage } from './hooks/useLocalStorage';
@@ -48,6 +47,7 @@ function App() {
   const appearance = useAppearance();
   const { releases, releaseNote } = useNoteReleases();
   const [workspacePage, setWorkspacePage] = useState<'preferences' | 'about' | null>(null);
+  const [showFeedback, setShowFeedback] = useState(false);
   const [exportRequest, setExportRequest] = useState(0);
   const topologyReady = useRef(false);
   const hydrateTopologyWhenReady = useRef<() => void>(() => {});
@@ -136,9 +136,6 @@ function App() {
       DeviceID: name,
     }));
 
-    posthog.capture('connected_devices', { devices: midiDevices });
-    posthog.setPersonProperties({ devices: midiDevices });
-
     setMIDIDevices(midiDevices);
     setTopologyStatus('ready');
     setTopologyError('');
@@ -211,14 +208,6 @@ function App() {
     topologyReady.current = profilesHook.captureState?.available ?? false;
     if (topologyReady.current) hydrateTopologyWhenReady.current();
   }, [profilesHook.captureState?.available]);
-
-  useEffect(() => {
-    posthog.init(import.meta.env.VITE_POSTHOG_API_KEY, {
-      api_host: 'https://us.posthog.com',
-    });
-
-    posthog.capture('homepage_viewed');
-  }, []);
 
   const [routingStatus, setRoutingStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [routingError, setRoutingError] = useState('');
@@ -499,6 +488,7 @@ function App() {
         {/* Sidebar */}
         <aside className={`transition-all duration-200 ${sidebarCollapsed ? 'w-12' : 'w-60'}`}>
           <SideNav
+            onFeedback={() => setShowFeedback(true)}
             devices={midiDevices.map((d) => ({
               id: d.DeviceID,
               name: d.Name,
@@ -672,8 +662,8 @@ function App() {
       </div>
 
       <DesktopCommands actions={desktopActions} />
-      <FeedbackModal />
-      {workspacePage && <WorkspaceDialog page={workspacePage} {...appearance} sidebarCollapsed={sidebarCollapsed} onSidebarCollapsedChange={setSidebarCollapsed} onClose={() => setWorkspacePage(null)} />}
+      {showFeedback && <FeedbackModal onClose={() => setShowFeedback(false)} />}
+      {workspacePage && <WorkspaceDialog page={workspacePage} onPrivacy={() => setWorkspacePage('preferences')} {...appearance} sidebarCollapsed={sidebarCollapsed} onSidebarCollapsedChange={setSidebarCollapsed} onClose={() => setWorkspacePage(null)} />}
 
       {profileDeletion && <ConfirmCaptureDialog
         title="Delete saved profile?"

@@ -5,9 +5,6 @@ import App from '../App';
 import { createWailsBridge } from '../test/wailsBridge';
 import notePackets from '../test/fixtures/grouped-note.json';
 
-vi.mock('posthog-js', () => ({ default: {
-  init: vi.fn(), capture: vi.fn(), setPersonProperties: vi.fn(),
-} }));
 
 let bridge: ReturnType<typeof createWailsBridge>;
 let frames: Map<number, FrameRequestCallback>;
