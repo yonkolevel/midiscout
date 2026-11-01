@@ -1,8 +1,6 @@
 # MIDIScout
 
-A modern MIDI message inspector and debugger for macOS and Windows. Monitor, analyze, and debug MIDI data from all your connected devices in real-time.
-
-![MIDIScout Screenshot](https://github.com/yonkolevel/midiscout/assets/screenshot.png)
+A modern MIDI message inspector and debugger for macOS, Windows, and Linux. Monitor, analyze, and debug MIDI data from all your connected devices in real-time.
 
 ## Features
 
@@ -122,3 +120,7 @@ wails build -platform windows/amd64
 | System Exclusive | SysEx |
 | System Common | Song Position, Song Select, Tune Request, MTC Quarter Frame |
 | System Real-Time | Timing Clock, Start, Continue, Stop, Active Sensing, Reset |
+
+## License
+
+[MIT](LICENSE)
