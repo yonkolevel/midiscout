@@ -135,7 +135,7 @@ it('renders end-only changes after the start frame and rejects updates after com
   expect(within(screen.getByText('C4').closest('tr')!).getByText('3')).toBeInTheDocument();
 });
 
-it.each([false, true])('retains all samples beyond the backend cap; terminal already observed: %s', async (terminalAlreadyObserved) => {
+it.each([false, true])('retains bounded samples and the terminal identity; terminal already observed: %s', async (terminalAlreadyObserved) => {
   await mount();
   emit(0);
   const points = [{ timestamp: 100, value: 64 }];
@@ -150,10 +150,11 @@ it.each([false, true])('retains all samples beyond the backend cap; terminal alr
       bridge.emit('midi_event_update', { eventId: notePackets[0].payload.id,
         newDataPoint: { timestamp: 150, value: 0 }, peakValue: 127, minValue: 0, duration: 50, messageId: 106 });
     }
-    // The existing backend cap retains a reduced series; it must not erase UI history.
+    // Explicit metadata identifies the bounded authoritative visual snapshot.
     const end = { ...notePackets[2].payload,
       dataPoints: [...points.filter((_, i) => i % 2 === 0), { timestamp: 150, value: 0 }],
       messageIds: Array.from({ length: 106 }, (_, i) => i + 1),
+      messageCount: 106, samplesComplete: false, membersComplete: true,
       terminalObservation: { dataPoint: { timestamp: 150, value: 0 }, messageId: 106 },
     };
     bridge.emit('midi_event_end', end);
@@ -163,7 +164,8 @@ it.each([false, true])('retains all samples beyond the backend cap; terminal alr
   const row = screen.getByText('C4').closest('tr')!;
   expect(within(row).getByText('106')).toBeInTheDocument();
   fireEvent.doubleClick(row);
-  expect(screen.getByText('Data Points (106)')).toBeInTheDocument();
+  expect(screen.getByText('Data Points (54)')).toBeInTheDocument();
+  expect(screen.getByText('Visual samples reduced; endpoints and extrema retained.')).toBeInTheDocument();
   expect(screen.getByText('Peak').parentElement).toHaveTextContent('127');
   expect(screen.getByText('Min').parentElement).toHaveTextContent('0');
 });
@@ -185,4 +187,38 @@ it('inspects a keyboard-focused Event and keeps raw deletion unavailable', async
   flush();
   expect(row).toHaveFocus();
   expect(row).toHaveAttribute('aria-selected', 'true');
+});
+
+it('bounds a held event without confusing reduced samples, correlations, or lifetime count', async () => {
+  await mount();
+  emit(0);
+  act(() => {
+    for (let id = 2; id <= 6000; id++) {
+      bridge.emit('midi_event_update', { eventId: notePackets[0].payload.id,
+        newDataPoint: { timestamp: id, value: id === 2 ? 127 : id === 4 ? 1 : 64 },
+        peakValue: 127, minValue: 1, duration: id - 1, messageId: id });
+    }
+  });
+  flush();
+  const row = screen.getByText('C4').closest('tr')!;
+  expect(within(row).getByText('6000')).toBeInTheDocument();
+  fireEvent.doubleClick(row);
+  const count = screen.getByText(/^Data Points \(/).textContent!.match(/\d+/)![0];
+  expect(Number(count)).toBeLessThanOrEqual(100);
+  expect(screen.getByText('Visual samples reduced; endpoints and extrema retained.')).toBeInTheDocument();
+  expect(screen.getByText('Available correlation IDs: 5000 of 6000.')).toBeInTheDocument();
+  // Equal cardinalities are NOT proof of complete samples or membership.
+  act(() => bridge.emit('midi_event_end', {
+    eventId: notePackets[0].payload.id, endTime: 6001, endValue: 0, duration: 6000,
+    dataPoints: [{ timestamp: 100, value: 64 }, { timestamp: 2, value: 127 }, { timestamp: 4, value: 1 }, { timestamp: 6001, value: 0 }],
+    messageIds: [5998, 5999, 6000, 6001], messageCount: 6001,
+    samplesComplete: false, membersComplete: false, peakValue: 127, minValue: 0,
+    terminalObservation: { dataPoint: { timestamp: 6001, value: 0 }, messageId: 6001 },
+  }));
+  flush();
+  expect(screen.getByText('Data Points (4)')).toBeInTheDocument();
+  expect(screen.getByText('Available correlation IDs: 4 of 6001.')).toBeInTheDocument();
+  expect(screen.getByText('#6001')).toBeInTheDocument();
+  expect(screen.getByTitle('Time: 6001ms')).toHaveTextContent('0');
+  expect(within(screen.getByText('C4').closest('tr')!).getByText('6001')).toBeInTheDocument();
 });

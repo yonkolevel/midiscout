@@ -33,8 +33,11 @@ export interface GroupedEvent {
   // Time series data for visualization
   dataPoints: DataPoint[];
 
-  // Related message IDs
+  // Related message IDs; lifetime count is not the retained array length.
   messageIds: number[];
+  messageCount?: number;
+  samplesComplete?: boolean;
+  membersComplete?: boolean;
 }
 
 // Event payloads from backend
@@ -77,6 +80,9 @@ export interface EventEndPayload {
   dataPoints?: DataPoint[];
   messageIds?: number[];
   terminalObservation?: { dataPoint: DataPoint; messageId: number };
+  messageCount?: number;
+  samplesComplete?: boolean;
+  membersComplete?: boolean;
 }
 
 // View mode for switching between grouped and flat view

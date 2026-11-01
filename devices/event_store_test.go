@@ -192,3 +192,57 @@ func TestEventStoreNotesDoNotIdleTimeoutAndOverlapHasDistinctIdentity(t *testing
 		t.Fatal("clear produced ghost completion")
 	}
 }
+
+// Long active events retain raw-export membership within the default history
+// window, while visual reduction must keep real extrema samples and endpoints.
+func TestEventStoreLongSessionRetainsBoundedCorrelationsAndExtrema(t *testing.T) {
+	for _, kind := range []string{ControlChange, PitchBend, ChannelPressure, Aftertouch} {
+		t.Run(kind, func(t *testing.T) {
+			emitter := &MockEventEmitter{}
+			store := newEventStore(emitter, time.Now)
+			for id := 1; id <= 12000; id++ {
+				value := 64
+				if id == 2 {
+					value = 1
+				}
+				if id == 4 {
+					value = 127
+				}
+				if id == 12000 {
+					value = 42
+				}
+				messageType := kind
+				if kind == Aftertouch && id == 1 {
+					messageType = NoteOn
+				}
+				store.ProcessMessage(MIDIMessage{Type: messageType, ID: id, Timestamp: int32(id), Velocity: value, Value: value})
+			}
+			store.ClearEvents()
+			ends := emitter.EventsByName("midi_event_end")
+			if len(ends) != 1 {
+				t.Fatalf("ends=%d", len(ends))
+			}
+			end := ends[0].Data[0].(EventEndPayload)
+			if len(end.MessageIDs) != 5000 || end.MessageIDs[0] != 7001 || end.MessageIDs[4999] != 12000 {
+				t.Fatalf("unbounded or missing retained raw membership: count=%d first=%d last=%d", len(end.MessageIDs), end.MessageIDs[0], end.MessageIDs[len(end.MessageIDs)-1])
+			}
+			if len(end.DataPoints) > 100 {
+				t.Fatalf("unbounded samples: %d", len(end.DataPoints))
+			}
+			for _, want := range []DataPoint{{1, 64}, {2, 1}, {4, 127}, {12000, 42}} {
+				found := false
+				for _, point := range end.DataPoints {
+					if point == want {
+						found = true
+					}
+				}
+				if !found {
+					t.Errorf("lost endpoint/extremum sample %+v", want)
+				}
+			}
+			if end.Duration != 11999 || end.EndTime != 12000 || end.MinValue != 1 || end.PeakValue != 127 {
+				t.Fatalf("lost lifetime statistics: %+v", end)
+			}
+		})
+	}
+}

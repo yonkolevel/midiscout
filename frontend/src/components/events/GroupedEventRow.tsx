@@ -66,6 +66,7 @@ export const GroupedEventRow: React.FC<GroupedEventRowProps> = memo(
   ({ event, isSelected, rowProps, onInspect }) => {
     const [isExpanded, setIsExpanded] = useState(false);
     const isActive = event.state === 'active';
+    const messageCount = event.messageCount ?? event.messageIds.length;
 
     const getEventLabel = (): string => {
       switch (event.eventType) {
@@ -158,7 +159,7 @@ export const GroupedEventRow: React.FC<GroupedEventRowProps> = memo(
 
           {/* Message count */}
           <td className="px-2 py-1 text-xs text-muted w-16 text-center">
-            {event.messageIds.length}
+            {messageCount}
           </td>
 
           {/* Expand toggle */}
@@ -193,7 +194,8 @@ export const GroupedEventRow: React.FC<GroupedEventRowProps> = memo(
             <td colSpan={8} className="p-0">
               <div id={`event-details-${event.id}`} className="px-4 py-2 pl-10 text-xs">
                 <div className="text-muted mb-1">
-                  {event.messageIds.length} message{event.messageIds.length !== 1 ? 's' : ''}
+                  {messageCount} message{messageCount !== 1 ? 's' : ''}
+                  {event.membersComplete === false && ` · ${event.messageIds.length} correlation IDs available`}
                 </div>
                 <div className="flex flex-wrap gap-1">
                   {event.messageIds.slice(0, 20).map((id) => (

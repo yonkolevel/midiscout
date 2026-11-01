@@ -1,5 +1,6 @@
 import { useState, useCallback, useRef, useEffect } from 'react';
 import { EventsOn } from '../../wailsjs/runtime';
+import { MAX_EVENT_MESSAGE_IDS, MAX_EVENT_SAMPLES, reduceEventSamples } from '../utils/eventRetention';
 import {
   GroupedEvent,
   EventStartPayload,
@@ -96,8 +97,11 @@ export function useGroupedEvents(): UseGroupedEventsReturn {
         endValue: payload.endValue,
         peakValue: payload.peakValue,
         minValue: payload.minValue,
-        dataPoints: payload.dataPoints,
-        messageIds: payload.messageIds,
+        dataPoints: reduceEventSamples(payload.dataPoints),
+        messageIds: payload.messageIds.slice(-MAX_EVENT_MESSAGE_IDS),
+        messageCount: payload.messageIds.length,
+        samplesComplete: payload.dataPoints.length <= MAX_EVENT_SAMPLES,
+        membersComplete: payload.messageIds.length <= MAX_EVENT_MESSAGE_IDS,
       };
       eventsRef.current.set(event.id, event);
       scheduleFlush();
@@ -115,13 +119,19 @@ export function useGroupedEvents(): UseGroupedEventsReturn {
       const currentDataPoints = currentPending.dataPoints || existing.dataPoints;
       const currentMessageIds = currentPending.messageIds || existing.messageIds;
 
+      const observedPoints = [...currentDataPoints, payload.newDataPoint];
+      const dataPoints = reduceEventSamples(observedPoints);
+      const messageIds = [...currentMessageIds, payload.messageId].slice(-MAX_EVENT_MESSAGE_IDS);
       pendingUpdates.current.set(payload.eventId, {
         ...currentPending,
-        dataPoints: [...currentDataPoints, payload.newDataPoint],
+        dataPoints,
         peakValue: payload.peakValue,
         minValue: payload.minValue,
         duration: payload.duration,
-        messageIds: [...currentMessageIds, payload.messageId],
+        messageIds,
+        messageCount: (currentPending.messageCount ?? existing.messageCount ?? existing.messageIds.length) + 1,
+        samplesComplete: (currentPending.samplesComplete ?? existing.samplesComplete) !== false && dataPoints.length === observedPoints.length,
+        membersComplete: (currentPending.membersComplete ?? existing.membersComplete) !== false && currentMessageIds.length < MAX_EVENT_MESSAGE_IDS,
       });
       scheduleFlush();
     },
@@ -136,18 +146,27 @@ export function useGroupedEvents(): UseGroupedEventsReturn {
       // Completion is a lossless boundary, even before the next animation frame.
       const merged = { ...existing, ...pendingUpdates.current.get(payload.eventId) };
       const terminal = payload.terminalObservation;
-      const observedPoints = terminal && !merged.messageIds.includes(terminal.messageId)
-        ? [...merged.dataPoints, terminal.dataPoint]
-        : merged.dataPoints;
-      // A reduced backend snapshot must not erase samples already seen in the UI.
-      // An unsampled snapshot can also recover observations not delivered as updates.
-      const finalPoints = payload.dataPoints && payload.dataPoints.length === payload.messageIds?.length
-        ? payload.dataPoints
-        : observedPoints;
+      const newTerminal = terminal && !merged.messageIds.includes(terminal.messageId);
+      const observedPoints = newTerminal ? [...merged.dataPoints, terminal.dataPoint] : merged.dataPoints;
+      // Explicit metadata marks an authoritative (possibly reduced) snapshot.
+      // Equal sample/member cardinalities never establish completeness. Older
+      // producers retain the observed series plus the terminal observation.
+      const finalPoints = payload.dataPoints && payload.samplesComplete !== undefined
+        ? payload.dataPoints : observedPoints;
+      const dataPoints = reduceEventSamples(finalPoints);
+      const suppliedIds = payload.messageIds ?? merged.messageIds;
+      const finalIds = terminal && !suppliedIds.includes(terminal.messageId)
+        ? [...suppliedIds, terminal.messageId] : suppliedIds;
+      const messageIds = finalIds.slice(-MAX_EVENT_MESSAGE_IDS);
+      const messageCount = payload.messageCount ?? Math.max(
+        (merged.messageCount ?? merged.messageIds.length) + (newTerminal ? 1 : 0), finalIds.length);
       eventsRef.current.set(payload.eventId, {
         ...merged,
-        dataPoints: finalPoints,
-        messageIds: payload.messageIds ?? merged.messageIds,
+        dataPoints,
+        messageIds,
+        messageCount,
+        samplesComplete: (payload.samplesComplete ?? merged.samplesComplete) !== false && dataPoints.length === finalPoints.length,
+        membersComplete: (payload.membersComplete ?? merged.membersComplete) !== false && messageIds.length === finalIds.length,
         peakValue: payload.peakValue ?? merged.peakValue,
         minValue: payload.minValue ?? merged.minValue,
         state: 'completed',

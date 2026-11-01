@@ -23,6 +23,7 @@ export const GroupedEventsTable: React.FC<GroupedEventsTableProps> = memo(
     const [sortKey, setSortKey] = React.useState<SortKey>('startTime');
     const [sortDirection, setSortDirection] = React.useState<SortDirection>('desc');
     const tableRef = useRef<HTMLDivElement>(null);
+    const selected = useMemo(() => new Set(selectedIds), [selectedIds]);
 
     useEffect(() => {
       if (followLive) { setSortKey('startTime'); setSortDirection('desc'); }
@@ -85,6 +86,8 @@ export const GroupedEventsTable: React.FC<GroupedEventsTableProps> = memo(
       const event = sortedEvents.find((event) => event.id === id);
       if (event) onRowDoubleClick(event);
     });
+
+    const stopFollowing = useCallback(() => onFollowLiveChange?.(false), [onFollowLiveChange]);
 
     const handleSort = useCallback(
       (key: SortKey) => {
@@ -186,9 +189,9 @@ export const GroupedEventsTable: React.FC<GroupedEventsTableProps> = memo(
             {sortedEvents.map((event) => (
               <GroupedEventRow
                 key={event.id}
-                onInspect={() => onFollowLiveChange?.(false)}
+                onInspect={stopFollowing}
                 event={event}
-                isSelected={selectedIds.includes(event.id)}
+                isSelected={selected.has(event.id)}
                 rowProps={rowProps(event.id)}
               />
             ))}

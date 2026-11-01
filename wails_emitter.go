@@ -71,7 +71,10 @@ func (e *WailsEventEmitter) Emit(eventName string, data ...any) {
 				DataPoints          []devices.DataPoint       `json:"dataPoints"`
 				MessageIDs          []int                     `json:"messageIds"`
 				TerminalObservation *devices.EventObservation `json:"terminalObservation,omitempty"`
-			}{end, end.PeakValue, end.MinValue, end.DataPoints, end.MessageIDs, end.TerminalObservation}
+				MessageCount        int                       `json:"messageCount"`
+				SamplesComplete     bool                      `json:"samplesComplete"`
+				MembersComplete     bool                      `json:"membersComplete"`
+			}{end, end.PeakValue, end.MinValue, end.DataPoints, end.MessageIDs, end.TerminalObservation, end.MessageCount, end.SamplesComplete, end.MembersComplete}
 		}
 	}
 	emit(e.ctx, eventName, guiData...)

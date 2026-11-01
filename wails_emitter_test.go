@@ -100,3 +100,39 @@ func TestWailsGroupedNotePayloadMatchesDOMFixture(t *testing.T) {
 		t.Fatalf("Wails grouped payload differs from shared DOM fixture:\ngot %#v\nwant %#v", got, want)
 	}
 }
+
+func TestWailsGroupedCompletionExplicitlyDescribesReducedHistory(t *testing.T) {
+	var final map[string]any
+	emitter := &WailsEventEmitter{emitEvent: func(_ context.Context, name string, data ...any) {
+		if name != "midi_event_end" {
+			return
+		}
+		encoded, err := json.Marshal(data[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := json.Unmarshal(encoded, &final); err != nil {
+			t.Fatal(err)
+		}
+	}}
+	store := devices.NewEventStore(emitter)
+	defer store.Stop()
+	for id := 1; id <= 6000; id++ {
+		store.ProcessMessage(devices.MIDIMessage{Type: devices.ControlChange, ID: id, Timestamp: int32(id), Velocity: id % 128})
+	}
+	store.ClearEvents()
+	if final["messageCount"] != float64(6000) || final["samplesComplete"] != false || final["membersComplete"] != false {
+		t.Fatalf("missing explicit lifetime/completeness metadata: count=%v samples=%v members=%v", final["messageCount"], final["samplesComplete"], final["membersComplete"])
+	}
+	if len(final["messageIds"].([]any)) != 5000 {
+		t.Fatal("unbounded GUI correlation snapshot")
+	}
+	// Internal metadata must not extend the historical CLI end JSON.
+	encoded, err := json.Marshal(devices.EventEndPayload{EventID: "cc", EndTime: 6000, Duration: 5999})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(encoded) != `{"eventId":"cc","endTime":6000,"duration":5999}` {
+		t.Fatalf("CLI JSON changed: %s", encoded)
+	}
+}

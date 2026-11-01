@@ -8,10 +8,11 @@ export interface RetainedExportScope {
 }
 
 // A visible group includes every retained raw member, not just the raw type filter.
-export function retainedGroupScope(groups: Pick<GroupedEvent, 'messageIds'>[], retained: Set<number>): RetainedExportScope {
+export function retainedGroupScope(groups: Pick<GroupedEvent, 'messageIds' | 'membersComplete'>[], retained: Set<number>): RetainedExportScope {
   const ids = new Set<number>();
   let incomplete = false;
   for (const group of groups) {
+    if (group.membersComplete === false) incomplete = true;
     for (const id of group.messageIds) {
       if (retained.has(id)) ids.add(id);
       else incomplete = true;

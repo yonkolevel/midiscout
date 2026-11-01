@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { useMemo, useRef, useEffect } from 'react';
 import { Filter, MIDIMessage, MessageType } from '../types';
-import { useRowNavigation } from '../hooks/useRowNavigation';
+import { useRowNavigation, RowNavigationProps } from '../hooks/useRowNavigation';
 import { useTableSort } from '../hooks/useTableSort';
 import SortableHeader from './table/SortableHeader';
 
@@ -85,6 +85,19 @@ const formatChannel = (channel: number): string => {
 };
 
 type SortColumn = 'ID' | 'Type' | 'Channel' | 'Note';
+
+const MessageRow = React.memo(({ row, rowProps }: { row: MIDIMessage; rowProps: RowNavigationProps }) => (
+  <tr
+    {...rowProps}
+    className={`table-row-tight cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary focus-visible:-outline-offset-2 ${rowProps['aria-selected'] ? 'table-row-selected' : ''}`}
+  >
+    <td className="table-cell w-8"><span className={`status-dot ${ColorsByNoteType[row.Type]}`} /></td>
+    <td className="table-cell text-muted font-mono text-xs">{row.ID}</td>
+    <td className="table-cell">{row.Type}</td>
+    <td className="table-cell text-base-content/80">{formatChannel(row.Channel)}</td>
+    <td className="table-cell font-mono">{formatData(row)}</td>
+  </tr>
+));
 
 const MessagesTable: React.FunctionComponent<IMessagesTableProps> = ({
   followLive = true, onFollowLiveChange,
@@ -175,28 +188,7 @@ const MessagesTable: React.FunctionComponent<IMessagesTableProps> = ({
             </tr>
           </thead>
           <tbody>
-            {sortedData.map((row) => {
-              const isSelected = selectedIds.includes(row.ID);
-              return (
-                <tr
-                  key={row.ID}
-                  {...rowProps(row.ID)}
-                  className={`table-row-tight cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary focus-visible:-outline-offset-2 ${
-                    isSelected ? 'table-row-selected' : ''
-                  }`}
-                >
-                  <td className="table-cell w-8">
-                    <span className={`status-dot ${ColorsByNoteType[row.Type]}`} />
-                  </td>
-                  <td className="table-cell text-muted font-mono text-xs">
-                    {row.ID}
-                  </td>
-                  <td className="table-cell">{row.Type}</td>
-                  <td className="table-cell text-base-content/80">{formatChannel(row.Channel)}</td>
-                  <td className="table-cell font-mono">{formatData(row)}</td>
-                </tr>
-              );
-            })}
+            {sortedData.map((row) => <MessageRow key={row.ID} row={row} rowProps={rowProps(row.ID)} />)}
           </tbody>
         </table>
         {sortedData.length === 0 && (

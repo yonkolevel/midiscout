@@ -10,6 +10,8 @@ import (
 const (
 	// MaxDataPoints is the maximum number of data points to keep per event
 	MaxDataPoints = 100
+	// Keep enough recent group members to cover every default-retained raw message.
+	MaxEventMessageIDs = DefaultMaxMessages
 	// CCTimeout is the timeout for CC/PitchBend/ChannelPressure events
 	CCTimeout = 500 * time.Millisecond
 )
@@ -221,19 +223,20 @@ func (s *EventStore) startNewEventLocked(key EventKey, msg MIDIMessage) {
 	value := s.getValue(msg)
 
 	event := &GroupedEvent{
-		ID:          fmt.Sprintf("%s-%d-%d-%s-%d", key.Type, key.Channel, key.Note, key.DeviceID, id),
-		EventType:   key.Type,
-		State:       EventStateActive,
-		DeviceID:    msg.DeviceID,
-		Channel:     msg.Channel,
-		StartTime:   msg.Timestamp,
-		Duration:    0,
-		StartValue:  value,
-		PeakValue:   value,
-		MinValue:    value,
-		DataPoints:  []DataPoint{{Timestamp: msg.Timestamp, Value: value}},
-		MessageIDs:  []int{msg.ID},
-		lastReceipt: s.now(),
+		ID:           fmt.Sprintf("%s-%d-%d-%s-%d", key.Type, key.Channel, key.Note, key.DeviceID, id),
+		EventType:    key.Type,
+		State:        EventStateActive,
+		DeviceID:     msg.DeviceID,
+		Channel:      msg.Channel,
+		StartTime:    msg.Timestamp,
+		Duration:     0,
+		StartValue:   value,
+		PeakValue:    value,
+		MinValue:     value,
+		DataPoints:   []DataPoint{{Timestamp: msg.Timestamp, Value: value}},
+		MessageIDs:   []int{msg.ID},
+		MessageCount: 1,
+		lastReceipt:  s.now(),
 	}
 
 	if key.Type == EventTypeNote {
@@ -264,21 +267,34 @@ func (s *EventStore) appendObservationLocked(event *GroupedEvent, msg MIDIMessag
 	value := s.getValue(msg)
 	event.lastReceipt = s.now()
 
-	// Add data point (with downsampling if needed)
-	if len(event.DataPoints) >= MaxDataPoints {
-		// Simple downsampling: keep every other point
-		newPoints := make([]DataPoint, 0, MaxDataPoints/2+1)
-		for i := 0; i < len(event.DataPoints); i += 2 {
-			newPoints = append(newPoints, event.DataPoints[i])
-		}
-		event.DataPoints = newPoints
-	}
-
 	event.DataPoints = append(event.DataPoints, DataPoint{
 		Timestamp: msg.Timestamp,
 		Value:     value,
 	})
+	if len(event.DataPoints) > MaxDataPoints {
+		// Reduce interior samples, never the endpoints or global extrema.
+		minIndex, maxIndex := 0, 0
+		for i, point := range event.DataPoints {
+			if point.Value < event.DataPoints[minIndex].Value {
+				minIndex = i
+			}
+			if point.Value > event.DataPoints[maxIndex].Value {
+				maxIndex = i
+			}
+		}
+		points := make([]DataPoint, 0, MaxDataPoints)
+		for i, point := range event.DataPoints {
+			if i%2 == 0 || i == minIndex || i == maxIndex || i == len(event.DataPoints)-1 {
+				points = append(points, point)
+			}
+		}
+		event.DataPoints = points
+	}
 	event.MessageIDs = append(event.MessageIDs, msg.ID)
+	if len(event.MessageIDs) > MaxEventMessageIDs {
+		event.MessageIDs = event.MessageIDs[len(event.MessageIDs)-MaxEventMessageIDs:]
+	}
+	event.MessageCount++
 	event.Duration = msg.Timestamp - event.StartTime
 
 	if value > event.PeakValue {
@@ -306,6 +322,9 @@ func (s *EventStore) closeEventLocked(event *GroupedEvent, endTime int32, endVal
 		DataPoints:          append([]DataPoint(nil), event.DataPoints...),
 		MessageIDs:          append([]int(nil), event.MessageIDs...),
 		TerminalObservation: terminal,
+		MessageCount:        event.MessageCount,
+		SamplesComplete:     event.MessageCount == len(event.DataPoints),
+		MembersComplete:     event.MessageCount == len(event.MessageIDs),
 	})
 }
 

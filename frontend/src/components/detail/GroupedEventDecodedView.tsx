@@ -32,6 +32,7 @@ const getEventColor = (eventType: string): string => {
 
 const GroupedEventDecodedView: React.FC<GroupedEventDecodedViewProps> = ({ event }) => {
   const color = getEventColor(event.eventType);
+  const messageCount = event.messageCount ?? event.messageIds.length;
 
   const getEventTitle = (): string => {
     switch (event.eventType) {
@@ -87,7 +88,7 @@ const GroupedEventDecodedView: React.FC<GroupedEventDecodedViewProps> = ({ event
         <div className="text-right">
           <div className="text-lg font-mono">{formatDuration(event.duration)}</div>
           <div className="text-xs text-muted">
-            {event.messageIds.length} message{event.messageIds.length !== 1 ? 's' : ''}
+            {messageCount} message{messageCount !== 1 ? 's' : ''}
           </div>
         </div>
       </div>
@@ -160,6 +161,9 @@ const GroupedEventDecodedView: React.FC<GroupedEventDecodedViewProps> = ({ event
           </div>
         </div>
       </div>
+
+      {event.samplesComplete === false && <p className="text-xs text-muted">Visual samples reduced; endpoints and extrema retained.</p>}
+      {event.membersComplete === false && <p className="text-xs text-muted">Available correlation IDs: {event.messageIds.length} of {messageCount}.</p>}
 
       {/* Data points summary */}
       <div className="bg-base-200 rounded-lg p-3">

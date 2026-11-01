@@ -57,6 +57,9 @@ type GroupedEvent struct {
 
 	// Related message IDs
 	MessageIDs []int `json:"messageIds"`
+
+	// Lifetime count is independent of the bounded visual/correlation projection.
+	MessageCount int `json:"-"`
 }
 
 // EventKey is used to correlate messages to events
@@ -90,6 +93,9 @@ type EventEndPayload struct {
 	DataPoints          []DataPoint       `json:"-"`
 	MessageIDs          []int             `json:"-"`
 	TerminalObservation *EventObservation `json:"-"`
+	MessageCount        int               `json:"-"`
+	SamplesComplete     bool              `json:"-"`
+	MembersComplete     bool              `json:"-"`
 }
 
 // EventObservation identifies a sample by message, not by potentially repeated time/value.
