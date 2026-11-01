@@ -60,7 +60,8 @@ jobs:
     permissions:
       contents: write
 
-    # PR, manual, and tag builds run the signed/notarized macOS path using repository secrets.
+    # Tag and manual builds sign and notarize the macOS binary with repository
+    # secrets. Pull requests build unsigned and never access signing secrets.
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -171,14 +172,14 @@ jobs:
 
       # macOS: import certificate, sign, notarize, staple, and zip the app bundle.
       - name: Import Code Signing Certificate
-        if: startsWith(matrix.build.platform, 'darwin')
+        if: startsWith(matrix.build.platform, 'darwin') && github.event_name != 'pull_request'
         uses: Apple-Actions/import-codesign-certs@v1
         with:
           p12-file-base64: ${{ secrets.APPLE_DEVELOPER_CERTIFICATE_P12_BASE64 }}
           p12-password: ${{ secrets.APPLE_DEVELOPER_CERTIFICATE_PASSWORD }}
 
       - name: Sign macOS App
-        if: startsWith(matrix.build.platform, 'darwin')
+        if: startsWith(matrix.build.platform, 'darwin') && github.event_name != 'pull_request'
         env:
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
         run: |
@@ -203,14 +204,14 @@ jobs:
           codesign --verify --verbose ./build/bin/MIDIScout.app
 
       - name: Create ZIP for notarization
-        if: startsWith(matrix.build.platform, 'darwin')
+        if: startsWith(matrix.build.platform, 'darwin') && github.event_name != 'pull_request'
         run: |
           cd ./build/bin
           ditto -c -k --keepParent MIDIScout.app MIDIScout.app.zip
           echo "Created MIDIScout.app.zip"
 
       - name: Notarize macOS App
-        if: startsWith(matrix.build.platform, 'darwin')
+        if: startsWith(matrix.build.platform, 'darwin') && github.event_name != 'pull_request'
         env:
           APPLE_USERNAME: ${{ secrets.APPLE_USERNAME }}
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
@@ -239,7 +240,7 @@ jobs:
           echo "Notarization complete!"
 
       - name: Re-create ZIP after stapling
-        if: startsWith(matrix.build.platform, 'darwin')
+        if: startsWith(matrix.build.platform, 'darwin') && github.event_name != 'pull_request'
         run: |
           cd ./build/bin
           rm MIDIScout.app.zip
@@ -247,11 +248,11 @@ jobs:
           echo "Created notarized MIDIScout.app.zip"
 
       - name: Verify macOS release artifact
-        if: startsWith(matrix.build.platform, 'darwin')
+        if: startsWith(matrix.build.platform, 'darwin') && github.event_name != 'pull_request'
         run: test -f ./build/bin/MIDIScout.app.zip
 
       - name: Upload macOS Artifact
-        if: startsWith(matrix.build.platform, 'darwin')
+        if: startsWith(matrix.build.platform, 'darwin') && github.event_name != 'pull_request'
         uses: actions/upload-artifact@v4
         with:
           name: MIDIScout-macOS

@@ -4,7 +4,7 @@ MIDIScout desktop releases are produced by the GitHub Actions workflow at `.gith
 
 ## Pull request build
 
-Every pull request runs the desktop build matrix automatically for Linux, Windows, and macOS. PR builds use repository secrets and produce the same signed/notarized macOS ZIP as manual/tag release builds.
+Every pull request runs the desktop build matrix automatically for Linux, Windows, and macOS. Pull requests build **unsigned**; they never access signing/notarization secrets. Only tag and manual (`workflow_dispatch`) builds run the signed/notarized macOS path.
 
 ## Release candidate build
 
