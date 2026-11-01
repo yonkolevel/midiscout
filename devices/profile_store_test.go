@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -161,6 +162,29 @@ func TestListProfilesSkipsCorruptFiles(t *testing.T) {
 	}
 	if len(profiles) != 1 {
 		t.Fatalf("expected 1 valid profile, got %d", len(profiles))
+	}
+}
+
+func TestListProfilesReadFailureOmitsPath(t *testing.T) {
+	dir := t.TempDir()
+	store := NewProfileStore(dir)
+	if err := os.WriteFile(filepath.Join(dir, "locked.json"), []byte(`{"id":"x"}`), 0000); err != nil {
+		t.Fatal(err)
+	}
+	library, err := store.ReadProfileLibrary()
+	if err != nil {
+		t.Fatalf("ReadProfileLibrary failed: %v", err)
+	}
+	if len(library.Warnings) != 1 {
+		// Root or a filesystem without enforced modes may still read the file.
+		t.Skipf("read failure not reproducible here (warnings=%d)", len(library.Warnings))
+	}
+	warning := library.Warnings[0]
+	if strings.Contains(warning, dir) {
+		t.Fatalf("warning leaks absolute path: %q", warning)
+	}
+	if !strings.Contains(warning, "locked.json") {
+		t.Fatalf("warning missing filename: %q", warning)
 	}
 }
 

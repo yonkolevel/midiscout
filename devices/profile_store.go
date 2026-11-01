@@ -2,7 +2,9 @@ package devices
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
@@ -65,7 +67,15 @@ func (s *ProfileStore) readProfileLibrary() (ProfileLibrary, error) {
 		}
 		data, err := os.ReadFile(filepath.Join(s.dir, entry.Name()))
 		if err != nil {
-			library.Warnings = append(library.Warnings, fmt.Sprintf("%s: unable to read file (%v)", entry.Name(), err))
+			// os.ReadFile wraps failures in *fs.PathError, whose Error() text
+			// contains the absolute path and leaks the OS user/directory layout.
+			// Report only the underlying reason, matching the documented contract.
+			reason := err
+			var pathErr *fs.PathError
+			if errors.As(err, &pathErr) {
+				reason = pathErr.Err
+			}
+			library.Warnings = append(library.Warnings, fmt.Sprintf("%s: unable to read file (%v)", entry.Name(), reason))
 			continue
 		}
 		var p Profile
