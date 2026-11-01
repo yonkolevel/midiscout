@@ -1,16 +1,19 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { BrowserOpenURL } from '../../wailsjs/runtime';
+import { GetBuildInfo } from '../../wailsjs/go/main/App';
 import CopyButton from './detail/CopyButton';
-import { supportDiagnostics } from '../utils/supportDiagnostics';
+import { supportDiagnostics, BuildIdentity } from '../utils/supportDiagnostics';
 
 export default function FeedbackModal({ onClose }: { onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const close = useRef<HTMLButtonElement>(null);
-  const diagnostics = supportDiagnostics();
+  const [build, setBuild] = useState<BuildIdentity | null>(null);
+  const diagnostics = supportDiagnostics(build);
   useEffect(() => {
     const invoker = document.activeElement as HTMLElement | null;
     dialog.current?.showModal();
     close.current?.focus();
+    GetBuildInfo().then(setBuild).catch(() => setBuild(null));
     return () => {
       (invoker?.isConnected ? invoker : document.querySelector<HTMLElement>('main'))?.focus();
     };

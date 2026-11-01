@@ -99,6 +99,11 @@ jobs:
           if [ "$RUNNER_OS" = "Linux" ]; then
             build_options+=(-tags webkit2_41)
           fi
+          version="dev"
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            version="$GITHUB_REF_NAME"
+          fi
+          build_options+=(-ldflags "-X main.version=${version} -X main.commit=${GITHUB_SHA}")
           wails build --platform "$BUILD_PLATFORM" -webview2 download -o "$BUILD_NAME" "${build_options[@]}"
 
       - name: Package Linux AppImage

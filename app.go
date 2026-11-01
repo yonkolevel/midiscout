@@ -44,6 +44,19 @@ func NewApp() *App {
 	return &App{}
 }
 
+// BuildInfo identifies the running binary for support information. It is derived
+// once from ldflags and never fabricated.
+type BuildInfo struct {
+	Version string `json:"version"`
+	Commit  string `json:"commit"`
+}
+
+// GetBuildInfo returns the stamped build identity. Unstamped builds report the
+// truthful "dev"/"unknown" defaults so the UI can disclose unavailable identity.
+func (a *App) GetBuildInfo() BuildInfo {
+	return BuildInfo{Version: version, Commit: commit}
+}
+
 // startup is called when the app starts. The context is saved
 // so we can call the runtime methods
 func (a *App) startup(ctx context.Context) {

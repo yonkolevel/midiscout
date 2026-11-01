@@ -25,6 +25,8 @@ export function ExportMessagesJSON():Promise<string>;
 
 export function ExportMessagesScoped(arg1:string,arg2:Array<number>):Promise<string>;
 
+export function GetBuildInfo():Promise<main.BuildInfo>;
+
 export function GetCaptureState():Promise<main.CaptureState>;
 
 export function GetDevices():Promise<Array<devices.MIDIDevice>>;

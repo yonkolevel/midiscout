@@ -46,6 +46,10 @@ export function ExportMessagesScoped(arg1, arg2) {
   return window['go']['main']['App']['ExportMessagesScoped'](arg1, arg2);
 }
 
+export function GetBuildInfo() {
+  return window['go']['main']['App']['GetBuildInfo']();
+}
+
 export function GetCaptureState() {
   return window['go']['main']['App']['GetCaptureState']();
 }

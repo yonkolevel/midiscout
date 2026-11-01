@@ -15,6 +15,14 @@ import (
 //go:embed all:frontend/dist
 var assets embed.FS
 
+// Build identity, stamped at build time via
+// -ldflags "-X main.version=... -X main.commit=...".
+// Unstamped builds keep the truthful "dev"/"unknown" defaults.
+var (
+	version = "dev"
+	commit  = "unknown"
+)
+
 func main() {
 	// Create an instance of the app structure
 	app := NewApp()

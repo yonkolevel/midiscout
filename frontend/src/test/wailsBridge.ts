@@ -21,6 +21,7 @@ export function createWailsBridge() {
     ListProfiles: vi.fn().mockResolvedValue([]),
     GetRecordingSources: vi.fn().mockResolvedValue(['Keyboard']),
     GetDevices: vi.fn().mockResolvedValue([]),
+    GetBuildInfo: vi.fn().mockResolvedValue({ version: 'dev', commit: 'unknown' }),
     GetCaptureState: vi.fn().mockResolvedValue({ initialized: true, available: true, error: '', recordingError: '', capturing: true, recording: false, revision: 0 }),
     RetryCaptureStartup: vi.fn(),
     BeginRecordingProfile: vi.fn(),
