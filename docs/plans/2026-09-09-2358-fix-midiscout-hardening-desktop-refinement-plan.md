@@ -10,6 +10,8 @@ execution: "code"
 
 # MIDIScout Hardening and Desktop Refinement - Plan
 
+> **Stopped by the owner — 2026-09-11; findings re-authorized 2026-11-01.** The broad implementation, UI refinement, and shipping workflow below were paused. The owner later re-authorized resolving the concrete bugs and missing functionality recorded in [functional findings](../bugs-and-missing-functionality.md); those resolutions do not re-authorize the broader UI refinement or shipping workflow. Existing code changes have not been reverted; prior technical checks do not constitute owner approval of the UI. The remainder of this plan is historical, not an active work queue.
+
 ## Goal Capsule
 
 **Objective:** Musicians and developers can trust MIDIScout to capture, inspect, emulate, and export MIDI in a comfortable desktop workspace, and maintainers can verify and distribute the resulting app with confidence.
