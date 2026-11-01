@@ -15,7 +15,7 @@ env:
 jobs:
   verify:
     name: Unsigned behavior verification
-    runs-on: macos-15
+    runs-on: ubuntu-latest
     permissions:
       contents: read
     steps:
@@ -30,6 +30,10 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - name: Use declared npm version
         run: npm install --global "$(node -p "require('./frontend/package.json').packageManager")"
+      - name: Install Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev
       - name: Verify wrapper fail-fast contract
         run: bash scripts/verify.test.sh
       - name: Test, race-check, vet, build, and validate CLI
