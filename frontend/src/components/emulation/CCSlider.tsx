@@ -52,7 +52,7 @@ const CCSlider: React.FC<CCSliderProps> = ({ control, disabled = false, onSend }
 
   return (
     <div className="flex flex-col items-center gap-1">
-      <span className="text-xxs text-base-content/60 truncate w-full text-center" title={control.name}>
+      <span className="text-xxs text-muted truncate w-full text-center" title={control.name}>
         {control.name}
       </span>
       <div className="flex flex-col items-center h-24 justify-center">
@@ -77,8 +77,8 @@ const CCSlider: React.FC<CCSliderProps> = ({ control, disabled = false, onSend }
           }}
         />
       </div>
-      <span className="text-xxs text-base-content/40 font-mono">{value}</span>
-      <span className="text-xxs text-base-content/40">Ch {control.channel}</span>
+      <span className="text-xxs text-muted font-mono">{value}</span>
+      <span className="text-xxs text-muted">Ch {control.channel}</span>
     </div>
   );
 };

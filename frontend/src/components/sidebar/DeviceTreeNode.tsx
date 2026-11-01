@@ -24,7 +24,7 @@ const StarIcon: React.FC<{ filled: boolean }> = ({ filled }) => (
     fill={filled ? 'currentColor' : 'none'}
     stroke="currentColor"
     strokeWidth={2}
-    className={filled ? 'text-primary' : 'text-base-content/30'}
+    className={filled ? 'text-primary' : 'text-muted'}
   >
     <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
   </svg>
@@ -41,17 +41,18 @@ const DeviceTreeNode: React.FC<DeviceTreeNodeProps> = ({
   return (
     <div
       className={`tree-node group ${isSelected ? 'tree-node-selected' : ''}`}
-      onClick={onClick}
     >
+      <button className="flex min-w-0 flex-1 items-center gap-2 text-left" onClick={onClick} aria-pressed={isSelected} aria-label={name}>
       <span
         className={`status-dot ${isConnected ? 'bg-success' : 'bg-error'}`}
       />
-      <span className="tree-node-icon text-base-content/60">
+      <span className="tree-node-icon text-muted">
         <MidiIcon />
       </span>
       <span className="flex-1 truncate text-sm">{name}</span>
+      </button>
       <button
-        className="opacity-0 group-hover:opacity-100 transition-opacity p-1 hover:bg-subtle rounded"
+        className="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus:opacity-100 transition-opacity p-1 hover:bg-subtle rounded"
         onClick={(e) => {
           e.stopPropagation();
           onToggleFavorite();

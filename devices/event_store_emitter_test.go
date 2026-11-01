@@ -2,7 +2,6 @@ package devices
 
 import (
 	"testing"
-	"time"
 )
 
 func TestNewEventStore_UsesEmitter(t *testing.T) {
@@ -104,31 +103,5 @@ func TestEventStore_NoteOffEmitsEnd(t *testing.T) {
 	events := emitter.EventsByName("midi_event_end")
 	if len(events) != 1 {
 		t.Fatalf("expected 1 midi_event_end event, got %d", len(events))
-	}
-}
-
-func TestEventStore_CCTimeoutEmitsEnd(t *testing.T) {
-	emitter := &MockEventEmitter{}
-	store := NewEventStore(emitter)
-	defer store.Stop()
-
-	// Send CC message
-	cc := MIDIMessage{
-		Type:      ControlChange,
-		Channel:   1,
-		DeviceID:  "TestDevice",
-		Note:      7, // CC number stored in Note
-		Velocity:  64,
-		ID:        1,
-		Timestamp: int32(time.Now().UnixMilli()),
-	}
-	store.ProcessMessage(cc)
-
-	// Wait for timeout
-	time.Sleep(CCTimeout + 200*time.Millisecond)
-
-	events := emitter.EventsByName("midi_event_end")
-	if len(events) < 1 {
-		t.Fatalf("expected at least 1 midi_event_end from CC timeout, got %d", len(events))
 	}
 }

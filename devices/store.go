@@ -92,7 +92,7 @@ func (store *MidiDataStore) GetMessages(filters *Filters) []MIDIMessage {
 	defer store.mu.RUnlock()
 
 	if filters == nil {
-		return store.messages
+		return append([]MIDIMessage{}, store.messages...)
 	}
 
 	var filteredMessages []MIDIMessage

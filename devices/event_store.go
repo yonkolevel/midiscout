@@ -10,6 +10,8 @@ import (
 const (
 	// MaxDataPoints is the maximum number of data points to keep per event
 	MaxDataPoints = 100
+	// Keep enough recent group members to cover every default-retained raw message.
+	MaxEventMessageIDs = DefaultMaxMessages
 	// CCTimeout is the timeout for CC/PitchBend/ChannelPressure events
 	CCTimeout = 500 * time.Millisecond
 )
@@ -19,18 +21,27 @@ type EventStore struct {
 	activeEvents map[EventKey]*GroupedEvent
 	mu           sync.RWMutex
 	emitter      EventEmitter
-	eventCounter atomic.Int64
+	eventCounter *atomic.Int64
 	stopChan     chan struct{}
+	now          func() time.Time
 }
 
 // NewEventStore creates a new EventStore
 func NewEventStore(emitter EventEmitter) *EventStore {
+	store := newEventStore(emitter, time.Now)
+	go store.runTimeoutChecker()
+	return store
+}
+
+// newEventStore allows deterministic receipt-clock checks without a background ticker.
+func newEventStore(emitter EventEmitter, now func() time.Time) *EventStore {
 	store := &EventStore{
 		activeEvents: make(map[EventKey]*GroupedEvent),
 		emitter:      emitter,
+		eventCounter: new(atomic.Int64),
 		stopChan:     make(chan struct{}),
+		now:          now,
 	}
-	go store.runTimeoutChecker()
 	return store
 }
 
@@ -55,7 +66,7 @@ func (s *EventStore) ProcessMessage(msg MIDIMessage) {
 	case s.isEventStart(msg):
 		if exists && key.Type == EventTypeNote {
 			// Close existing note event (overlapping note - rare but possible)
-			s.closeEventLocked(existingEvent, msg.Timestamp, nil)
+			s.closeEventLocked(existingEvent, msg.Timestamp, nil, nil)
 			delete(s.activeEvents, *key)
 		}
 		s.startNewEventLocked(*key, msg)
@@ -73,8 +84,12 @@ func (s *EventStore) ProcessMessage(msg MIDIMessage) {
 
 	case s.isEventEnd(msg):
 		if exists {
+			s.appendObservationLocked(existingEvent, msg)
 			endValue := s.getEndValue(msg)
-			s.closeEventLocked(existingEvent, msg.Timestamp, endValue)
+			s.closeEventLocked(existingEvent, msg.Timestamp, endValue, &EventObservation{
+				DataPoint: DataPoint{Timestamp: msg.Timestamp, Value: s.getValue(msg)},
+				MessageID: msg.ID,
+			})
 			delete(s.activeEvents, *key)
 		}
 	}
@@ -86,9 +101,9 @@ func (s *EventStore) ClearEvents() {
 	defer s.mu.Unlock()
 
 	// Close all active events
-	now := int32(time.Now().UnixMilli())
 	for key, event := range s.activeEvents {
-		s.closeEventLocked(event, now, nil)
+		lastTimestamp := event.DataPoints[len(event.DataPoints)-1].Timestamp
+		s.closeEventLocked(event, lastTimestamp, nil, nil)
 		delete(s.activeEvents, key)
 	}
 }
@@ -208,18 +223,20 @@ func (s *EventStore) startNewEventLocked(key EventKey, msg MIDIMessage) {
 	value := s.getValue(msg)
 
 	event := &GroupedEvent{
-		ID:         fmt.Sprintf("%s-%d-%d-%s-%d", key.Type, key.Channel, key.Note, key.DeviceID, id),
-		EventType:  key.Type,
-		State:      EventStateActive,
-		DeviceID:   msg.DeviceID,
-		Channel:    msg.Channel,
-		StartTime:  msg.Timestamp,
-		Duration:   0,
-		StartValue: value,
-		PeakValue:  value,
-		MinValue:   value,
-		DataPoints: []DataPoint{{Timestamp: msg.Timestamp, Value: value}},
-		MessageIDs: []int{msg.ID},
+		ID:           fmt.Sprintf("%s-%d-%d-%s-%d", key.Type, key.Channel, key.Note, key.DeviceID, id),
+		EventType:    key.Type,
+		State:        EventStateActive,
+		DeviceID:     msg.DeviceID,
+		Channel:      msg.Channel,
+		StartTime:    msg.Timestamp,
+		Duration:     0,
+		StartValue:   value,
+		PeakValue:    value,
+		MinValue:     value,
+		DataPoints:   []DataPoint{{Timestamp: msg.Timestamp, Value: value}},
+		MessageIDs:   []int{msg.ID},
+		MessageCount: 1,
+		lastReceipt:  s.now(),
 	}
 
 	if key.Type == EventTypeNote {
@@ -234,23 +251,50 @@ func (s *EventStore) startNewEventLocked(key EventKey, msg MIDIMessage) {
 
 // updateEventLocked updates an existing event and emits update (must hold lock)
 func (s *EventStore) updateEventLocked(event *GroupedEvent, msg MIDIMessage) {
-	value := s.getValue(msg)
+	s.appendObservationLocked(event, msg)
+	s.emitter.Emit("midi_event_update", EventUpdatePayload{
+		EventID:      event.ID,
+		NewDataPoint: DataPoint{Timestamp: msg.Timestamp, Value: s.getValue(msg)},
+		PeakValue:    event.PeakValue,
+		MinValue:     event.MinValue,
+		Duration:     event.Duration,
+		MessageID:    msg.ID,
+	})
+}
 
-	// Add data point (with downsampling if needed)
-	if len(event.DataPoints) >= MaxDataPoints {
-		// Simple downsampling: keep every other point
-		newPoints := make([]DataPoint, 0, MaxDataPoints/2+1)
-		for i := 0; i < len(event.DataPoints); i += 2 {
-			newPoints = append(newPoints, event.DataPoints[i])
-		}
-		event.DataPoints = newPoints
-	}
+// appendObservationLocked includes terminal packets in membership and samples too.
+func (s *EventStore) appendObservationLocked(event *GroupedEvent, msg MIDIMessage) {
+	value := s.getValue(msg)
+	event.lastReceipt = s.now()
 
 	event.DataPoints = append(event.DataPoints, DataPoint{
 		Timestamp: msg.Timestamp,
 		Value:     value,
 	})
+	if len(event.DataPoints) > MaxDataPoints {
+		// Reduce interior samples, never the endpoints or global extrema.
+		minIndex, maxIndex := 0, 0
+		for i, point := range event.DataPoints {
+			if point.Value < event.DataPoints[minIndex].Value {
+				minIndex = i
+			}
+			if point.Value > event.DataPoints[maxIndex].Value {
+				maxIndex = i
+			}
+		}
+		points := make([]DataPoint, 0, MaxDataPoints)
+		for i, point := range event.DataPoints {
+			if i%2 == 0 || i == minIndex || i == maxIndex || i == len(event.DataPoints)-1 {
+				points = append(points, point)
+			}
+		}
+		event.DataPoints = points
+	}
 	event.MessageIDs = append(event.MessageIDs, msg.ID)
+	if len(event.MessageIDs) > MaxEventMessageIDs {
+		event.MessageIDs = event.MessageIDs[len(event.MessageIDs)-MaxEventMessageIDs:]
+	}
+	event.MessageCount++
 	event.Duration = msg.Timestamp - event.StartTime
 
 	if value > event.PeakValue {
@@ -259,29 +303,28 @@ func (s *EventStore) updateEventLocked(event *GroupedEvent, msg MIDIMessage) {
 	if value < event.MinValue {
 		event.MinValue = value
 	}
-
-	s.emitter.Emit("midi_event_update", EventUpdatePayload{
-		EventID:      event.ID,
-		NewDataPoint: DataPoint{Timestamp: msg.Timestamp, Value: value},
-		PeakValue:    event.PeakValue,
-		MinValue:     event.MinValue,
-		Duration:     event.Duration,
-		MessageID:    msg.ID,
-	})
 }
 
 // closeEventLocked closes an event and emits end (must hold lock)
-func (s *EventStore) closeEventLocked(event *GroupedEvent, endTime int32, endValue *int) {
+func (s *EventStore) closeEventLocked(event *GroupedEvent, endTime int32, endValue *int, terminal *EventObservation) {
 	event.State = EventStateCompleted
 	event.EndTime = &endTime
 	event.EndValue = endValue
 	event.Duration = endTime - event.StartTime
 
 	s.emitter.Emit("midi_event_end", EventEndPayload{
-		EventID:  event.ID,
-		EndTime:  endTime,
-		EndValue: endValue,
-		Duration: event.Duration,
+		EventID:             event.ID,
+		EndTime:             endTime,
+		EndValue:            endValue,
+		Duration:            event.Duration,
+		PeakValue:           event.PeakValue,
+		MinValue:            event.MinValue,
+		DataPoints:          append([]DataPoint(nil), event.DataPoints...),
+		MessageIDs:          append([]int(nil), event.MessageIDs...),
+		TerminalObservation: terminal,
+		MessageCount:        event.MessageCount,
+		SamplesComplete:     event.MessageCount == len(event.DataPoints),
+		MembersComplete:     event.MessageCount == len(event.MessageIDs),
 	})
 }
 
@@ -305,7 +348,7 @@ func (s *EventStore) checkTimeouts() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	now := time.Now().UnixMilli()
+	now := s.now()
 
 	for key, event := range s.activeEvents {
 		// Only timeout continuous controllers, not notes
@@ -317,9 +360,9 @@ func (s *EventStore) checkTimeouts() {
 			continue
 		}
 
-		lastUpdate := int64(event.DataPoints[len(event.DataPoints)-1].Timestamp)
-		if now-lastUpdate > int64(CCTimeout.Milliseconds()) {
-			s.closeEventLocked(event, int32(lastUpdate), nil)
+		lastUpdate := event.DataPoints[len(event.DataPoints)-1].Timestamp
+		if now.Sub(event.lastReceipt) >= CCTimeout {
+			s.closeEventLocked(event, lastUpdate, nil, nil)
 			delete(s.activeEvents, key)
 		}
 	}

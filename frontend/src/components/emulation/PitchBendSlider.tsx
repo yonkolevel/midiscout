@@ -45,7 +45,7 @@ const PitchBendSlider: React.FC<PitchBendSliderProps> = ({ control, disabled = f
 
   return (
     <div className="flex flex-col items-center gap-1">
-      <span className="text-xxs text-base-content/60 truncate w-full text-center">
+      <span className="text-xxs text-muted truncate w-full text-center">
         {control.name}
       </span>
       <div className="flex flex-col items-center h-24 justify-center relative">
@@ -69,8 +69,8 @@ const PitchBendSlider: React.FC<PitchBendSliderProps> = ({ control, disabled = f
           }}
         />
       </div>
-      <span className="text-xxs text-base-content/40 font-mono">{value - CENTER}</span>
-      <span className="text-xxs text-base-content/40">Ch {control.channel}</span>
+      <span className="text-xxs text-muted font-mono">{value - CENTER}</span>
+      <span className="text-xxs text-muted">Ch {control.channel}</span>
     </div>
   );
 };

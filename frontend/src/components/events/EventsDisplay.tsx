@@ -1,73 +1,64 @@
-import React, { memo, useCallback } from 'react';
-import { GroupedEvent, ViewMode, EventFilter } from '../../types/events';
+import React, { memo } from 'react';
+import { GroupedEvent, ViewMode } from '../../types/events';
 import { MIDIMessage, Filter } from '../../types';
 import { GroupedEventsTable } from './GroupedEventsTable';
+import { eventFilterFor } from '../../utils/eventFilter';
 import MessagesTable from '../MessagesTable';
 
 interface EventsDisplayProps {
+  followLive: boolean;
+  onFollowLiveChange: (enabled: boolean) => void;
   viewMode: ViewMode;
+  emptyCaptureMessage: string;
   // Grouped events props
   groupedEvents: GroupedEvent[];
   selectedEventIds: string[];
-  onToggleEventSelection: (id: string, event?: React.MouseEvent) => void;
+  onEventSelectionChange: (ids: string[]) => void;
   onEventDoubleClick: (event: GroupedEvent) => void;
   // Messages props
   messages: MIDIMessage[];
   selectedDevice?: string;
   filter?: Filter;
   selectedMessageIds: number[];
-  onToggleMessageSelection: (id: number, event?: React.MouseEvent) => void;
+  onMessageSelectionChange: (ids: number[]) => void;
   onMessageDoubleClick: (message: MIDIMessage) => void;
 }
 
 export const EventsDisplay: React.FC<EventsDisplayProps> = memo(
   ({
+    followLive, onFollowLiveChange,
     viewMode,
+    emptyCaptureMessage,
     groupedEvents,
     selectedEventIds,
-    onToggleEventSelection,
+    onEventSelectionChange,
     onEventDoubleClick,
     messages,
     selectedDevice,
     filter,
     selectedMessageIds,
-    onToggleMessageSelection,
+    onMessageSelectionChange,
     onMessageDoubleClick,
   }) => {
-    // Convert Filter to EventFilter for grouped events
-    const eventFilter: EventFilter | undefined = (() => {
-      if (!filter || filter === 'all') return 'all';
-      // Map message types to event types
-      switch (filter) {
-        case 'NoteOn':
-        case 'NoteOff':
-        case 'Aftertouch':
-          return 'Note';
-        case 'ControlChange':
-          return 'ControlChange';
-        case 'PitchBend':
-          return 'PitchBend';
-        case 'ChannelPressure':
-          return 'ChannelPressure';
-        default:
-          return 'all'; // Other types don't have grouped events
-      }
-    })();
+    const eventFilter = eventFilterFor(filter);
 
-    // Wrap the message selection callback to match expected signature
-    const handleMessageToggle = useCallback(
-      (id: number) => onToggleMessageSelection(id),
-      [onToggleMessageSelection]
-    );
-
-    if (viewMode === 'grouped') {
+    if (viewMode === 'grouped' && eventFilter !== null) {
       return (
         <GroupedEventsTable
+          followLive={followLive}
+          onFollowLiveChange={onFollowLiveChange}
           events={groupedEvents}
+          emptyMessage={groupedEvents.length > 0 || (messages.length > 0 && (selectedDevice || filter !== 'all'))
+            ? 'No events match the current filters.'
+            : messages.length > 0
+            ? messages.every((message) => eventFilterFor(message.Type) === null)
+              ? 'Retained messages have no grouped representation. Choose Messages to inspect them.'
+              : 'No grouped events retained. Choose Messages to inspect retained messages.'
+            : emptyCaptureMessage}
           selectedDevice={selectedDevice}
           filter={eventFilter}
           selectedIds={selectedEventIds}
-          onToggleSelection={onToggleEventSelection}
+          onSelectionChange={onEventSelectionChange}
           onRowDoubleClick={onEventDoubleClick}
         />
       );
@@ -75,11 +66,14 @@ export const EventsDisplay: React.FC<EventsDisplayProps> = memo(
 
     return (
       <MessagesTable
+        followLive={followLive}
+        onFollowLiveChange={onFollowLiveChange}
         messages={messages}
+        emptyMessage={messages.length > 0 ? 'No messages match the current filters.' : emptyCaptureMessage}
         selectedDevice={selectedDevice}
         filter={filter}
         selectedIds={selectedMessageIds}
-        onToggleSelection={handleMessageToggle}
+        onSelectionChange={onMessageSelectionChange}
         onRowDoubleClick={onMessageDoubleClick}
       />
     );

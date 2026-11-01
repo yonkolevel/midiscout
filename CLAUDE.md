@@ -159,6 +159,6 @@ For full flag reference and examples, see `.claude/skills/midiscout-cli/SKILL.md
 
 GitHub Actions (`.github/workflows/ci.yml`) builds on tag push:
 - macOS Universal binary (signed + notarized)
-- Windows AMD64 (signed)
+- Windows AMD64 (unsigned — built and uploaded without a signing step)
 
-Required secrets: `VITE_POSTHOG_API_KEY`, Apple/Windows signing credentials
+Required secrets: Apple signing credentials (macOS signing + notarization). Windows builds are unsigned. No analytics API key is required; MIDIScout does not collect analytics.

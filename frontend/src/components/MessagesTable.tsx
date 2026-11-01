@@ -1,38 +1,42 @@
 import * as React from 'react';
-import { useMemo } from 'react';
+import { useMemo, useRef, useEffect } from 'react';
 import { Filter, MIDIMessage, MessageType } from '../types';
+import { useRowNavigation, RowNavigationProps } from '../hooks/useRowNavigation';
 import { useTableSort } from '../hooks/useTableSort';
 import SortableHeader from './table/SortableHeader';
 
 interface IMessagesTableProps {
+  followLive?: boolean;
+  onFollowLiveChange?: (enabled: boolean) => void;
   messages: MIDIMessage[];
+  emptyMessage?: string;
   selectedDevice?: string;
   filter?: Filter;
   selectedIds: number[];
-  onToggleSelection: (id: number) => void;
+  onSelectionChange: (ids: number[]) => void;
   onRowDoubleClick?: (message: MIDIMessage) => void;
 }
 
 const ColorsByNoteType: Record<MessageType, string> = {
   // Channel Voice Messages
-  NoteOn: 'bg-success',
-  NoteOff: 'bg-success',
-  ControlChange: 'bg-primary',
-  ProgramChange: 'bg-accent',
-  PitchBend: 'bg-secondary',
-  Aftertouch: 'bg-secondary',
-  ChannelPressure: 'bg-secondary',
+  NoteOn: 'bg-signal-note',
+  NoteOff: 'bg-signal-note',
+  ControlChange: 'bg-signal-cc',
+  ProgramChange: 'bg-signal-pressure',
+  PitchBend: 'bg-signal-pitch',
+  Aftertouch: 'bg-signal-pressure',
+  ChannelPressure: 'bg-signal-pressure',
   // System Exclusive
-  SysEx: 'bg-info',
+  SysEx: 'bg-signal-system',
   // System Common
-  SongPosition: 'bg-warning',
-  SongSelect: 'bg-warning',
-  TuneRequest: 'bg-warning',
-  QuarterFrame: 'bg-warning',
+  SongPosition: 'bg-signal-system',
+  SongSelect: 'bg-signal-system',
+  TuneRequest: 'bg-signal-system',
+  QuarterFrame: 'bg-signal-system',
   // System Real-Time
   TimingClock: 'bg-base-content/40',
-  Start: 'bg-success',
-  Continue: 'bg-success',
+  Start: 'bg-signal-note',
+  Continue: 'bg-signal-note',
   Stop: 'bg-error',
   ActiveSensing: 'bg-base-content/30',
   Reset: 'bg-error',
@@ -82,12 +86,27 @@ const formatChannel = (channel: number): string => {
 
 type SortColumn = 'ID' | 'Type' | 'Channel' | 'Note';
 
+const MessageRow = React.memo(({ row, rowProps }: { row: MIDIMessage; rowProps: RowNavigationProps }) => (
+  <tr
+    {...rowProps}
+    className={`table-row-tight cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary focus-visible:-outline-offset-2 ${rowProps['aria-selected'] ? 'table-row-selected' : ''}`}
+  >
+    <td className="table-cell w-8"><span className={`status-dot ${ColorsByNoteType[row.Type]}`} /></td>
+    <td className="table-cell text-muted font-mono text-xs">{row.ID}</td>
+    <td className="table-cell">{row.Type}</td>
+    <td className="table-cell text-base-content/80">{formatChannel(row.Channel)}</td>
+    <td className="table-cell font-mono">{formatData(row)}</td>
+  </tr>
+));
+
 const MessagesTable: React.FunctionComponent<IMessagesTableProps> = ({
+  followLive = true, onFollowLiveChange,
   messages,
+  emptyMessage = 'No messages to display',
   selectedDevice,
   filter,
   selectedIds,
-  onToggleSelection,
+  onSelectionChange,
   onRowDoubleClick,
 }) => {
   // Filter messages
@@ -106,16 +125,33 @@ const MessagesTable: React.FunctionComponent<IMessagesTableProps> = ({
   }, [messages, selectedDevice, filter]);
 
   // Sort messages
-  const { sortedData, sortState, toggleSort } = useTableSort<SortColumn, MIDIMessage>(
+  const { sortedData, sortState, toggleSort, setSortState } = useTableSort<SortColumn, MIDIMessage>(
     filteredData,
     'ID',
     'desc'
   );
 
+  const scrollRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (followLive) setSortState({ column: 'ID', direction: 'desc' });
+  }, [followLive, setSortState]);
+  useEffect(() => {
+    if (followLive && scrollRef.current) scrollRef.current.scrollTop = 0;
+  }, [followLive, sortedData]);
+  const sort = (column: SortColumn) => {
+    if (column !== 'ID' || sortState.column !== 'ID' || sortState.direction === 'desc') onFollowLiveChange?.(false);
+    toggleSort(column);
+  };
+
+  const rowProps = useRowNavigation(sortedData.map((row) => row.ID), selectedIds, onSelectionChange, (id) => {
+    const message = sortedData.find((row) => row.ID === id);
+    if (message) onRowDoubleClick?.(message);
+  });
+
   return (
-    <div className="flex-1 overflow-hidden">
-      <div className="h-full overflow-auto">
-        <table className="w-full">
+    <div className="flex-1 min-h-0 overflow-hidden">
+      <div ref={scrollRef} className="h-full overflow-auto" onScroll={(event) => { if (event.currentTarget.scrollTop > 0) onFollowLiveChange?.(false); }}>
+        <table role="grid" aria-label="Messages" aria-multiselectable="true" className="w-full">
           <thead className="sticky top-0 bg-base-100 z-10">
             <tr className="border-b border-subtle">
               <th className="table-header-cell w-8"></th>
@@ -124,7 +160,7 @@ const MessagesTable: React.FunctionComponent<IMessagesTableProps> = ({
                 column="ID"
                 currentColumn={sortState.column}
                 direction={sortState.direction}
-                onSort={(col) => toggleSort(col as SortColumn)}
+                onSort={(col) => sort(col as SortColumn)}
                 className="w-20"
               />
               <SortableHeader
@@ -132,14 +168,14 @@ const MessagesTable: React.FunctionComponent<IMessagesTableProps> = ({
                 column="Type"
                 currentColumn={sortState.column}
                 direction={sortState.direction}
-                onSort={(col) => toggleSort(col as SortColumn)}
+                onSort={(col) => sort(col as SortColumn)}
               />
               <SortableHeader
                 label="Channel"
                 column="Channel"
                 currentColumn={sortState.column}
                 direction={sortState.direction}
-                onSort={(col) => toggleSort(col as SortColumn)}
+                onSort={(col) => sort(col as SortColumn)}
                 className="w-24"
               />
               <SortableHeader
@@ -147,39 +183,17 @@ const MessagesTable: React.FunctionComponent<IMessagesTableProps> = ({
                 column="Note"
                 currentColumn={sortState.column}
                 direction={sortState.direction}
-                onSort={(col) => toggleSort(col as SortColumn)}
+                onSort={(col) => sort(col as SortColumn)}
               />
             </tr>
           </thead>
           <tbody>
-            {sortedData.map((row) => {
-              const isSelected = selectedIds.includes(row.ID);
-              return (
-                <tr
-                  key={row.ID}
-                  className={`table-row-tight cursor-pointer ${
-                    isSelected ? 'table-row-selected' : ''
-                  }`}
-                  onClick={() => onToggleSelection(row.ID)}
-                  onDoubleClick={() => onRowDoubleClick?.(row)}
-                >
-                  <td className="table-cell w-8">
-                    <span className={`status-dot ${ColorsByNoteType[row.Type]}`} />
-                  </td>
-                  <td className="table-cell text-base-content/60 font-mono text-xs">
-                    {row.ID}
-                  </td>
-                  <td className="table-cell">{row.Type}</td>
-                  <td className="table-cell text-base-content/80">{formatChannel(row.Channel)}</td>
-                  <td className="table-cell font-mono">{formatData(row)}</td>
-                </tr>
-              );
-            })}
+            {sortedData.map((row) => <MessageRow key={row.ID} row={row} rowProps={rowProps(row.ID)} />)}
           </tbody>
         </table>
         {sortedData.length === 0 && (
-          <div className="flex items-center justify-center h-32 text-base-content/50 text-sm">
-            No messages to display
+          <div role="status" className="flex items-center justify-center h-32 text-muted text-sm">
+            {emptyMessage}
           </div>
         )}
       </div>

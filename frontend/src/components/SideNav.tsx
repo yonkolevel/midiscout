@@ -20,6 +20,7 @@ interface SideNavProps {
   onSelectedDeviceChange?: (device: string | undefined) => void;
   onToggleFavorite?: (deviceId: string) => void;
   onToggleCollapse?: () => void;
+  onFeedback: () => void;
   // Virtual destination and output spy props
   isVirtualEnabled?: boolean;
   onToggleVirtual?: (enabled: boolean) => void;
@@ -27,11 +28,14 @@ interface SideNavProps {
   onToggleVirtualOutput?: (enabled: boolean) => void;
   onSendTestNote?: () => void;
   outputPorts?: string[];
+  routingDisabled?: boolean;
   spyingOutputs?: string[];
   onToggleSpyOutput?: (outputName: string, enabled: boolean) => void;
   // Profile/emulation props
   appMode?: AppMode;
   profiles?: Profile[];
+  profileLibraryReady?: boolean;
+  profileLibraryWarnings?: boolean;
   selectedProfileId?: string | null;
   onSelectProfile?: (id: string | null) => void;
   onDeleteProfile?: (id: string) => void;
@@ -90,16 +94,20 @@ const SideNav: React.FunctionComponent<SideNavProps> = ({
   onSelectedDeviceChange,
   onToggleFavorite,
   onToggleCollapse,
+  onFeedback,
   isVirtualEnabled = false,
   onToggleVirtual,
   isVirtualOutputEnabled = false,
   onToggleVirtualOutput,
   onSendTestNote,
   outputPorts = [],
+  routingDisabled = false,
   spyingOutputs = [],
   onToggleSpyOutput,
   appMode = 'monitor',
   profiles = [],
+  profileLibraryReady = true,
+  profileLibraryWarnings = false,
   selectedProfileId,
   onSelectProfile,
   onDeleteProfile,
@@ -137,33 +145,31 @@ const SideNav: React.FunctionComponent<SideNavProps> = ({
 
         {/* Collapsed device indicators */}
         <div className="flex-1 flex flex-col items-center py-2 gap-1">
-          {devices.slice(0, 5).map((device) => (
+          {appMode === 'monitor' && devices.slice(0, 5).map((device) => (
             <button
               key={device.id}
               className={`w-8 h-8 rounded flex items-center justify-center transition-colors ${
                 selectedDevice === device.id
                   ? 'bg-secondary/20 text-secondary'
-                  : 'hover:bg-subtle text-base-content/60'
+                  : 'hover:bg-subtle text-muted'
               }`}
               onClick={() => handleDeviceClick(device.id)}
+              aria-pressed={selectedDevice === device.id}
               title={device.name}
             >
               <span className={`status-dot-lg ${device.isConnected ? 'bg-success' : 'bg-error'}`} />
             </button>
           ))}
-          {devices.length > 5 && (
-            <span className="text-xxs text-base-content/40">+{devices.length - 5}</span>
+          {appMode === 'monitor' && devices.length > 5 && (
+            <span className="text-xxs text-muted">+{devices.length - 5}</span>
           )}
         </div>
 
         {/* Collapsed footer */}
         <div className="p-2 border-t border-subtle">
           <button
-            className="w-8 h-8 flex items-center justify-center text-base-content/60 hover:text-base-content hover:bg-subtle rounded transition-colors"
-            onClick={() => {
-              const modal = document.getElementById('my_modal_5') as HTMLDialogElement;
-              modal?.showModal();
-            }}
+            className="w-8 h-8 flex items-center justify-center text-muted hover:text-base-content hover:bg-subtle rounded transition-colors"
+            onClick={onFeedback}
             title="Share feedback"
           >
             <EllipsisMessage />
@@ -178,8 +184,8 @@ const SideNav: React.FunctionComponent<SideNavProps> = ({
     <div className="flex flex-col h-full bg-base-300 border-r border-subtle">
       {/* Header with collapse button */}
       <div className="flex items-center justify-between px-3 py-2 border-b border-subtle">
-        <span className="text-xs font-semibold text-base-content/60 uppercase tracking-wider">
-          Devices
+        <span className="text-xs font-semibold text-muted uppercase tracking-wider">
+          {appMode === 'monitor' ? 'Devices' : 'Profiles / Output'}
         </span>
         <button
           className="p-1 hover:bg-subtle rounded transition-colors"
@@ -191,71 +197,6 @@ const SideNav: React.FunctionComponent<SideNavProps> = ({
       </div>
 
       <div className="flex-1 overflow-y-auto py-2">
-        {/* Sources Section - always visible */}
-        <TreeSection
-          title="Sources"
-          icon={<SourceIcon />}
-          defaultExpanded={true}
-        >
-          {/* Virtual Destination */}
-          <label className="flex items-center gap-2 px-3 py-1.5 hover:bg-subtle cursor-pointer">
-            <input
-              type="checkbox"
-              className="checkbox checkbox-xs checkbox-primary"
-              checked={isVirtualEnabled}
-              onChange={(e) => onToggleVirtual?.(e.target.checked)}
-            />
-            <span className="text-xs">Act as destination for other programs</span>
-          </label>
-
-          {/* Virtual Output */}
-          <label className="flex items-center gap-2 px-3 py-1.5 hover:bg-subtle cursor-pointer">
-            <input
-              type="checkbox"
-              className="checkbox checkbox-xs checkbox-primary"
-              checked={isVirtualOutputEnabled}
-              onChange={(e) => onToggleVirtualOutput?.(e.target.checked)}
-            />
-            <span className="text-xs">Act as MIDI source for other programs</span>
-          </label>
-
-          {/* Test Note Button */}
-          {isVirtualOutputEnabled && (
-            <div className="px-3 py-1">
-              <button
-                className="btn btn-xs btn-outline btn-primary w-full"
-                onClick={onSendTestNote}
-              >
-                Send Test Note (C4)
-              </button>
-            </div>
-          )}
-
-          {/* Spy on Outputs */}
-          {outputPorts.length > 0 && (
-            <TreeSection
-              title="Spy on output to destinations"
-              defaultExpanded={true}
-              nested
-            >
-              {outputPorts.map((port) => (
-                <label
-                  key={port}
-                  className="flex items-center gap-2 px-3 py-1.5 hover:bg-subtle cursor-pointer"
-                >
-                  <input
-                    type="checkbox"
-                    className="checkbox checkbox-xs checkbox-primary"
-                    checked={spyingOutputs.includes(port)}
-                    onChange={(e) => onToggleSpyOutput?.(port, e.target.checked)}
-                  />
-                  <span className="text-xs truncate" title={port}>{port}</span>
-                </label>
-              ))}
-            </TreeSection>
-          )}
-        </TreeSection>
-
         {appMode === 'emulate' ? (
           /* Profiles Section (emulate mode) */
           <TreeSection
@@ -265,8 +206,8 @@ const SideNav: React.FunctionComponent<SideNavProps> = ({
             defaultExpanded={true}
           >
             {profiles.length === 0 ? (
-              <div className="px-3 py-4 text-xs text-base-content/50">
-                No profiles saved yet
+              <div className="px-3 py-4 text-xs text-muted">
+                {profileLibraryReady && !profileLibraryWarnings ? 'No profiles saved yet' : 'Profile library unavailable or incomplete. See library status.'}
               </div>
             ) : (
               profiles.map((profile) => (
@@ -277,11 +218,7 @@ const SideNav: React.FunctionComponent<SideNavProps> = ({
                   controlCount={profile.controls?.length || 0}
                   isSelected={selectedProfileId === profile.id}
                   onClick={() => onSelectProfile?.(selectedProfileId === profile.id ? null : profile.id)}
-                  onDelete={() => {
-                    if (window.confirm(`Delete profile "${profile.name}"? This cannot be undone.`)) {
-                      onDeleteProfile?.(profile.id);
-                    }
-                  }}
+                  onDelete={() => onDeleteProfile?.(profile.id)}
                 />
               ))
             )}
@@ -327,7 +264,7 @@ const SideNav: React.FunctionComponent<SideNavProps> = ({
               count={devices.length}
             >
               {devices.length === 0 ? (
-                <div className="px-3 py-4 text-xs text-base-content/50">
+                <div className="px-3 py-4 text-xs text-muted">
                   No MIDI devices connected
                 </div>
               ) : (
@@ -347,16 +284,84 @@ const SideNav: React.FunctionComponent<SideNavProps> = ({
             </TreeSection>
           </>
         )}
+        {/* Sources Section - always visible */}
+        <TreeSection
+          title={appMode === 'monitor' ? 'Virtual Input / Output' : 'Output'}
+          icon={<SourceIcon />}
+          defaultExpanded={true}
+        >
+          {appMode === 'monitor' && <>
+          {/* Virtual Destination */}
+          <label className="flex items-center gap-2 px-3 py-1.5 hover:bg-subtle cursor-pointer">
+            <input
+              type="checkbox"
+              disabled={routingDisabled}
+              className="checkbox checkbox-xs checkbox-primary"
+              checked={isVirtualEnabled}
+              onChange={(e) => onToggleVirtual?.(e.target.checked)}
+            />
+            <span className="text-xs">Act as destination for other programs</span>
+          </label>
+
+          </>}
+          {/* Virtual Output */}
+          <label className="flex items-center gap-2 px-3 py-1.5 hover:bg-subtle cursor-pointer">
+            <input
+              type="checkbox"
+              disabled={routingDisabled}
+              className="checkbox checkbox-xs checkbox-primary"
+              checked={isVirtualOutputEnabled}
+              onChange={(e) => onToggleVirtualOutput?.(e.target.checked)}
+            />
+            <span className="text-xs">Act as MIDI source for other programs</span>
+          </label>
+
+          {/* Test Note Button */}
+          {isVirtualOutputEnabled && (
+            <div className="px-3 py-1">
+              <button
+                className="btn btn-xs btn-outline btn-primary w-full"
+                onClick={onSendTestNote}
+                disabled={routingDisabled}
+              >
+                Send Test Note (C4)
+              </button>
+            </div>
+          )}
+
+          {/* Spy on Outputs */}
+          {appMode === 'monitor' && outputPorts.length > 0 && (
+            <TreeSection
+              title="Spy on output to destinations"
+              defaultExpanded={true}
+              nested
+            >
+              {outputPorts.map((port) => (
+                <label
+                  key={port}
+                  className="flex items-center gap-2 px-3 py-1.5 hover:bg-subtle cursor-pointer"
+                >
+                  <input
+                    type="checkbox"
+                    disabled={routingDisabled}
+                    className="checkbox checkbox-xs checkbox-primary"
+                    checked={spyingOutputs.includes(port)}
+                    onChange={(e) => onToggleSpyOutput?.(port, e.target.checked)}
+                  />
+                  <span className="text-xs truncate" title={port}>{port}</span>
+                </label>
+              ))}
+            </TreeSection>
+          )}
+        </TreeSection>
+
       </div>
 
       {/* Footer */}
       <div className="p-3 border-t border-subtle">
         <button
-          className="flex items-center gap-2 w-full px-3 py-2 text-xs text-base-content/60 hover:text-base-content hover:bg-subtle rounded-md transition-colors"
-          onClick={() => {
-            const modal = document.getElementById('my_modal_5') as HTMLDialogElement;
-            modal?.showModal();
-          }}
+          className="flex items-center gap-2 w-full px-3 py-2 text-xs text-muted hover:text-base-content hover:bg-subtle rounded-md transition-colors"
+          onClick={onFeedback}
         >
           <EllipsisMessage />
           Share feedback

@@ -50,9 +50,33 @@ Download the latest `.exe` from the [Releases](https://github.com/yonkolevel/mid
 MIDIScout is built with [Wails](https://wails.io/) - a Go backend with a React/TypeScript frontend.
 
 ### Prerequisites
-- Go 1.21+
-- Node.js 18+
-- Wails CLI: `go install github.com/wailsapp/wails/v2/cmd/wails@latest`
+- Go 1.25.4 (`.go-version`) with CGO enabled and a native C/C++ compiler
+- Node.js 22.19.0 (`.node-version`) and npm 11.6.2 (`frontend/package.json`)
+- Wails CLI for desktop development: `go install github.com/wailsapp/wails/v2/cmd/wails@v2.11.0`
+- macOS: Xcode Command Line Tools. Linux: ALSA, GTK3, WebKitGTK 4.1 development packages and pkg-config. Windows: a CGO-compatible compiler and WebView2 for desktop launch.
+
+### Verify a Clean Checkout
+
+From the repository root:
+
+```bash
+npm install --global npm@11.6.2
+bash scripts/verify.sh
+```
+
+Use npm only; `frontend/package-lock.json` is the frontend dependency contract.
+The wrapper checks declared tool versions, runs `npm ci`, frontend tests and the
+production build **before** Go commands (Go embeds `frontend/dist`), then runs all
+Go/CLI tests with the race detector, vet, Go compilation, and a built CLI `version`
+JSON check. It creates ignored frontend assets and `build/bin/midiscout-cli`.
+Race verification is configured for macOS and Linux AMD64/ARM64 and Windows AMD64;
+other targets fail explicitly rather than silently skipping races.
+
+`bash scripts/verify.test.sh` checks wrapper ordering and frontend/Go fail-fast
+behavior using disposable command fixtures. CI runs both scripts in an unsigned,
+read-only verification job that all packaging jobs require. This prerequisite is
+not a claim of release-secret isolation or native/package launch validation;
+release trust hardening is separate. No physical MIDI is sent by these checks.
 
 ### Running in Development
 ```bash

@@ -10,6 +10,7 @@ import {
   formatMTC,
   toHex,
 } from '../../utils/midiNames';
+import CopyButton from './CopyButton';
 import { decodeSysEx } from '../../utils/sysexDecoder';
 
 interface DecodedViewProps {
@@ -21,7 +22,7 @@ const InfoRow: React.FC<{ label: string; value: React.ReactNode }> = ({
   value,
 }) => (
   <div className="flex items-baseline gap-4 py-1.5">
-    <span className="text-xs text-base-content/50 w-24 flex-shrink-0">{label}</span>
+    <span className="text-xs text-muted w-24 flex-shrink-0">{label}</span>
     <span className="text-sm">{value}</span>
   </div>
 );
@@ -32,11 +33,12 @@ const VelocityBar: React.FC<{ velocity: number }> = ({ velocity }) => {
     <div className="flex items-center gap-2">
       <div className="w-24 h-2 bg-base-200 rounded-full overflow-hidden">
         <div
-          className="h-full bg-primary rounded-full transition-all"
+          className="h-full bg-secondary rounded-full transition-all"
           style={{ width: `${percent}%` }}
         />
       </div>
-      <span className="text-xs text-base-content/60">{percent}%</span>
+      <span className="text-xs text-muted">{velocity} ({percent}%)</span>
+      <CopyButton value={String(velocity)} subject="value" />
     </div>
   );
 };
@@ -55,6 +57,7 @@ const DecodedView: React.FC<DecodedViewProps> = ({ message }) => {
               value={
                 <span className="font-mono">
                   {midiNoteToName(message.Note)} ({message.Note})
+                  <CopyButton value={`${midiNoteToName(message.Note)} (${message.Note})`} subject="note" />
                 </span>
               }
             />
@@ -73,7 +76,7 @@ const DecodedView: React.FC<DecodedViewProps> = ({ message }) => {
               value={
                 <span>
                   <span className="font-mono">{message.Note}</span>
-                  <span className="text-base-content/50 ml-2">
+                  <span className="text-muted ml-2">
                     ({getCCName(message.Note)})
                   </span>
                 </span>
@@ -90,7 +93,7 @@ const DecodedView: React.FC<DecodedViewProps> = ({ message }) => {
         return (
           <InfoRow
             label="Program"
-            value={<span className="font-mono">{message.Note}</span>}
+            value={<span className="font-mono">{message.Note}<CopyButton value={String(message.Note)} subject="value" /></span>}
           />
         );
 
@@ -102,6 +105,7 @@ const DecodedView: React.FC<DecodedViewProps> = ({ message }) => {
               value={
                 <span className="font-mono">
                   {formatPitchBend(message.Value ?? 8192)} ({message.Value ?? 0})
+                  <CopyButton value={String(message.Value ?? 0)} subject="value" />
                 </span>
               }
             />
@@ -116,6 +120,7 @@ const DecodedView: React.FC<DecodedViewProps> = ({ message }) => {
               value={
                 <span className="font-mono">
                   {midiNoteToName(message.Note)} ({message.Note})
+                  <CopyButton value={`${midiNoteToName(message.Note)} (${message.Note})`} subject="note" />
                 </span>
               }
             />
@@ -143,7 +148,7 @@ const DecodedView: React.FC<DecodedViewProps> = ({ message }) => {
               value={
                 <span>
                   <span className="font-medium">{decoded.manufacturer}</span>
-                  <span className="text-base-content/50 ml-2 font-mono text-xs">
+                  <span className="text-muted ml-2 font-mono text-xs">
                     ({decoded.manufacturerId})
                   </span>
                 </span>
@@ -161,7 +166,7 @@ const DecodedView: React.FC<DecodedViewProps> = ({ message }) => {
                 <span>
                   <span className="font-medium">{decoded.messageType}</span>
                   {decoded.messageCategory === 'universal' && (
-                    <span className="ml-2 px-1.5 py-0.5 text-xs bg-primary/10 text-primary rounded">
+                    <span className="ml-2 px-1.5 py-0.5 text-xs bg-secondary/10 text-base-content rounded">
                       Universal
                     </span>
                   )}
@@ -178,7 +183,7 @@ const DecodedView: React.FC<DecodedViewProps> = ({ message }) => {
             <InfoRow
               label="Raw Data"
               value={
-                <div className="font-mono text-xs text-base-content/70">
+                <div className="font-mono text-xs text-muted">
                   {message.Data
                     ? `${message.Data.length} bytes: ${message.Data.slice(0, 12).map((b) => toHex(b)).join(' ')}${message.Data.length > 12 ? '...' : ''}`
                     : 'No data'}
@@ -196,6 +201,7 @@ const DecodedView: React.FC<DecodedViewProps> = ({ message }) => {
             value={
               <span className="font-mono">
                 {formatSongPosition(message.Value ?? 0)} ({message.Value ?? 0} beats)
+                <CopyButton value={String(message.Value ?? 0)} subject="value" />
               </span>
             }
           />
@@ -205,7 +211,7 @@ const DecodedView: React.FC<DecodedViewProps> = ({ message }) => {
         return (
           <InfoRow
             label="Song"
-            value={<span className="font-mono">{message.Note}</span>}
+            value={<span className="font-mono">{message.Note}<CopyButton value={String(message.Note)} subject="value" /></span>}
           />
         );
 
@@ -216,6 +222,7 @@ const DecodedView: React.FC<DecodedViewProps> = ({ message }) => {
             value={
               <span className="font-mono">
                 {formatMTC(message.Value ?? 0)}
+                <CopyButton value={formatMTC(message.Value ?? 0)} subject="value" />
               </span>
             }
           />
@@ -235,7 +242,7 @@ const DecodedView: React.FC<DecodedViewProps> = ({ message }) => {
         return message.Note ? (
           <InfoRow
             label="Data"
-            value={<span className="font-mono">{message.Note}</span>}
+            value={<span className="font-mono">{message.Note}<CopyButton value={String(message.Note)} subject="value" /></span>}
           />
         ) : null;
     }
@@ -248,7 +255,7 @@ const DecodedView: React.FC<DecodedViewProps> = ({ message }) => {
         value={
           <div>
             <span className="font-medium">{message.Type}</span>
-            <p className="text-xs text-base-content/50 mt-0.5">
+            <p className="text-xs text-muted mt-0.5">
               {getMessageDescription(message.Type)}
             </p>
           </div>
@@ -264,14 +271,14 @@ const DecodedView: React.FC<DecodedViewProps> = ({ message }) => {
       <InfoRow
         label="Device"
         value={
-          <span className="text-xs text-base-content/70">{message.DeviceID}</span>
+          <span className="text-xs text-muted">{message.DeviceID}</span>
         }
       />
       {message.Timestamp !== undefined && (
         <InfoRow
           label="Timestamp"
           value={
-            <span className="text-xs text-base-content/60 font-mono">
+            <span className="text-xs text-muted font-mono">
               {message.Timestamp}ms
             </span>
           }

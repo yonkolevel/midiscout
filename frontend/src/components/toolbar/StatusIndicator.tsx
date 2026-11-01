@@ -30,7 +30,7 @@ const StatusIndicator: React.FC<StatusIndicatorProps> = ({
   return (
     <div className="flex items-center gap-2 px-3 py-1.5 rounded-md bg-base-200">
       <span className={`status-dot-lg ${statusColors[status]}`} />
-      <span className="text-xs text-base-content/70">{statusText}</span>
+      <span className="text-xs text-muted">{statusText}</span>
     </div>
   );
 };

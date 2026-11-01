@@ -49,5 +49,6 @@ export function useTableSort<T extends string, R>(
     sortedData,
     sortState,
     toggleSort,
+    setSortState,
   };
 }

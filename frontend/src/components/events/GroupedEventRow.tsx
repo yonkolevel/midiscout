@@ -5,10 +5,10 @@ import { EventHeatBar } from './EventHeatBar';
 import { midiNoteToName, getCCName } from '../../utils/midiNames';
 
 interface GroupedEventRowProps {
+  onInspect: () => void;
   event: GroupedEvent;
   isSelected: boolean;
-  onSelect: () => void;
-  onDoubleClick: () => void;
+  rowProps: React.HTMLAttributes<HTMLTableRowElement> & { ref: (row: HTMLTableRowElement | null) => void };
 }
 
 const formatDuration = (ms: number): string => {
@@ -20,28 +20,28 @@ const formatDuration = (ms: number): string => {
 const getEventColor = (eventType: string): string => {
   switch (eventType) {
     case 'Note':
-      return '#22c55e'; // green-500
+      return 'rgb(var(--signal-note))';
     case 'ControlChange':
-      return '#3b82f6'; // blue-500
+      return 'rgb(var(--signal-cc))';
     case 'PitchBend':
-      return '#a855f7'; // purple-500
+      return 'rgb(var(--signal-pitch))';
     case 'ChannelPressure':
-      return '#ec4899'; // pink-500
+      return 'rgb(var(--signal-pressure))';
     default:
-      return '#6b7280'; // gray-500
+      return 'rgb(var(--muted))';
   }
 };
 
 const getEventBgClass = (eventType: string): string => {
   switch (eventType) {
     case 'Note':
-      return 'bg-success/10';
+      return 'bg-signal-note/10';
     case 'ControlChange':
-      return 'bg-primary/10';
+      return 'bg-signal-cc/10';
     case 'PitchBend':
-      return 'bg-secondary/10';
+      return 'bg-signal-pitch/10';
     case 'ChannelPressure':
-      return 'bg-accent/10';
+      return 'bg-signal-pressure/10';
     default:
       return 'bg-base-200';
   }
@@ -50,22 +50,23 @@ const getEventBgClass = (eventType: string): string => {
 const getEventTextClass = (eventType: string): string => {
   switch (eventType) {
     case 'Note':
-      return 'text-success';
+      return 'text-signal-note';
     case 'ControlChange':
-      return 'text-primary';
+      return 'text-signal-cc';
     case 'PitchBend':
-      return 'text-secondary';
+      return 'text-signal-pitch';
     case 'ChannelPressure':
-      return 'text-accent';
+      return 'text-signal-pressure';
     default:
       return 'text-base-content';
   }
 };
 
 export const GroupedEventRow: React.FC<GroupedEventRowProps> = memo(
-  ({ event, isSelected, onSelect, onDoubleClick }) => {
+  ({ event, isSelected, rowProps, onInspect }) => {
     const [isExpanded, setIsExpanded] = useState(false);
     const isActive = event.state === 'active';
+    const messageCount = event.messageCount ?? event.messageIds.length;
 
     const getEventLabel = (): string => {
       switch (event.eventType) {
@@ -96,11 +97,10 @@ export const GroupedEventRow: React.FC<GroupedEventRowProps> = memo(
     return (
       <>
         <tr
-          className={`cursor-pointer transition-colors hover:bg-base-200/50 ${
+          {...rowProps}
+          className={`cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary focus-visible:-outline-offset-2 transition-colors hover:bg-base-200/50 ${
             isSelected ? 'bg-primary/20' : ''
           } ${isActive ? getEventBgClass(event.eventType) : ''}`}
-          onClick={onSelect}
-          onDoubleClick={onDoubleClick}
         >
           {/* Status indicator */}
           <td className="w-8 px-2">
@@ -118,7 +118,7 @@ export const GroupedEventRow: React.FC<GroupedEventRowProps> = memo(
               <span className={`font-medium text-sm ${getEventTextClass(event.eventType)}`}>
                 {event.eventType}
               </span>
-              <span className="text-base-content/60 text-xs">{getEventLabel()}</span>
+              <span className="text-muted text-xs">{getEventLabel()}</span>
             </div>
           </td>
 
@@ -146,9 +146,9 @@ export const GroupedEventRow: React.FC<GroupedEventRowProps> = memo(
           </td>
 
           {/* Duration */}
-          <td className="px-2 py-1 font-mono text-xs text-base-content/60 w-20 text-right">
+          <td className="px-2 py-1 font-mono text-xs text-muted w-20 text-right">
             {isActive ? (
-              <span className="text-success">{formatDuration(event.duration)}+</span>
+              <span className="text-signal-note">{formatDuration(event.duration)}+</span>
             ) : (
               formatDuration(event.duration)
             )}
@@ -158,16 +158,20 @@ export const GroupedEventRow: React.FC<GroupedEventRowProps> = memo(
           <td className="px-2 py-1 font-mono text-xs w-24 text-right">{getValueDisplay()}</td>
 
           {/* Message count */}
-          <td className="px-2 py-1 text-xs text-base-content/50 w-16 text-center">
-            {event.messageIds.length}
+          <td className="px-2 py-1 text-xs text-muted w-16 text-center">
+            {messageCount}
           </td>
 
           {/* Expand toggle */}
           <td className="w-8 px-2">
             <button
+              aria-label={isExpanded ? 'Collapse event details' : 'Expand event details'}
+              aria-expanded={isExpanded}
+              aria-controls={`event-details-${event.id}`}
               className="p-1 hover:bg-base-300 rounded transition-colors"
               onClick={(e) => {
                 e.stopPropagation();
+                onInspect();
                 setIsExpanded(!isExpanded);
               }}
             >
@@ -188,9 +192,10 @@ export const GroupedEventRow: React.FC<GroupedEventRowProps> = memo(
         {isExpanded && (
           <tr className="bg-base-200/30">
             <td colSpan={8} className="p-0">
-              <div className="px-4 py-2 pl-10 text-xs">
-                <div className="text-base-content/50 mb-1">
-                  {event.messageIds.length} message{event.messageIds.length !== 1 ? 's' : ''}
+              <div id={`event-details-${event.id}`} className="px-4 py-2 pl-10 text-xs">
+                <div className="text-muted mb-1">
+                  {messageCount} message{messageCount !== 1 ? 's' : ''}
+                  {event.membersComplete === false && ` · ${event.messageIds.length} correlation IDs available`}
                 </div>
                 <div className="flex flex-wrap gap-1">
                   {event.messageIds.slice(0, 20).map((id) => (
@@ -199,12 +204,12 @@ export const GroupedEventRow: React.FC<GroupedEventRowProps> = memo(
                     </span>
                   ))}
                   {event.messageIds.length > 20 && (
-                    <span className="px-1.5 py-0.5 text-base-content/50">
+                    <span className="px-1.5 py-0.5 text-muted">
                       +{event.messageIds.length - 20} more
                     </span>
                   )}
                 </div>
-                <div className="mt-2 text-base-content/50">
+                <div className="mt-2 text-muted">
                   <span className="mr-4">Device: {event.deviceId}</span>
                   <span className="mr-4">Start: {event.startTime}ms</span>
                   {event.endTime && <span>End: {event.endTime}ms</span>}

@@ -1,6 +1,7 @@
 package devices
 
 import (
+	"fmt"
 	"os"
 	"reflect"
 	"testing"
@@ -62,19 +63,20 @@ func TestProfileVirtualMIDIRoundTrip(t *testing.T) {
 		t.Fatal("virtual output did not appear as an input source")
 	}
 	defer input.Close()
-	handleMessage := scout.createMessageHandler(input.String())
 	received := make(chan struct{}, 16)
 	ready := make(chan struct{}, 1)
-	stop, err := midi.ListenTo(input, func(msg midi.Message, timestamp int32) {
-		if msg.Is(midi.TuneMsg) {
+	// Observe completion through the adapter's optional forwarding sink; it never
+	// sends to another port. Capture itself uses the production input path.
+	stop, err := scout.listenToInput(input, input.String(), func(msg []byte) error {
+		if msg[0] == 0xF6 {
 			select {
 			case ready <- struct{}{}:
 			default:
 			}
-			return
+			return nil
 		}
-		handleMessage(msg, timestamp)
 		received <- struct{}{}
+		return nil
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -99,6 +101,7 @@ func TestProfileVirtualMIDIRoundTrip(t *testing.T) {
 	}
 
 listening:
+	scout.DataStore.ClearAllMessages() // Discard readiness probes before asserting capture.
 	messages := []struct {
 		send        func() error
 		messageType string
@@ -131,6 +134,26 @@ listening:
 			t.Fatalf("unexpected round-trip message: %+v", msg)
 		}
 		recorder.ProcessMessage(msg)
+	}
+
+	// Exact-packet checks use only this test's owned virtual output, never hardware.
+	for _, packet := range []midi.Message{{0x80, 0x3C, 0x45}, {0xF2, 1, 2}, {0xC0, 12}, {0xD0, 42}, {0xF0, 0x7D, 1, 0xF7}} {
+		before := len(scout.DataStore.GetAllMessages())
+		if err := scout.sendVirtualOut(packet); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case <-received:
+		case <-time.After(3 * time.Second):
+			t.Fatalf("timed out receiving % X", []byte(packet))
+		}
+		got := scout.DataStore.GetAllMessages()[before]
+		if got.ExactHex() != fmt.Sprintf("% X", []byte(packet)) {
+			t.Fatalf("native packet changed: %s", got.ExactHex())
+		}
+		if packet[0] == 0xF2 && got.Value != 257 {
+			t.Fatalf("native SPP normalization changed: %+v", got)
+		}
 	}
 
 	profile := recorder.BuildProfile("Virtual round trip")

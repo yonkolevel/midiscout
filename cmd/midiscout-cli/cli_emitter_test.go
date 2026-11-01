@@ -3,6 +3,8 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
+	"io"
 	"midiscout/devices"
 	"strings"
 	"sync"
@@ -143,3 +145,69 @@ func TestCLIEventEmitter_ConcurrentEmit(t *testing.T) {
 
 // Verify CLIEventEmitter satisfies EventEmitter at compile time.
 var _ devices.EventEmitter = (*CLIEventEmitter)(nil)
+
+func TestCLIEventEmitterOriginalPacketDoesNotChangeJSONL(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	emitter := NewCLIEventEmitter(&stdout, &stderr)
+	msg := devices.MIDIMessage{Type: devices.NoteOff, Channel: 1, DeviceID: "Input", Note: 60, ID: 1, Timestamp: 123, OriginalPacket: string([]byte{0x80, 0x3C, 0x45})}
+	emitter.Emit("midi_message", &msg)
+	const want = "{\"event\":\"midi_message\",\"data\":{\"Type\":\"NoteOff\",\"Channel\":1,\"DeviceID\":\"Input\",\"Note\":60,\"Velocity\":0,\"ID\":1,\"Data\":null,\"Value\":0,\"Timestamp\":123}}\n"
+	if stdout.String() != want || stderr.Len() != 0 {
+		t.Fatalf("CLI contract changed: stdout=%q stderr=%q", stdout.String(), stderr.String())
+	}
+}
+
+func TestCLIEventEmitterPreservesGroupedEndJSON(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	store := devices.NewEventStore(NewCLIEventEmitter(&stdout, &stderr))
+	defer store.Stop()
+	store.ProcessMessage(devices.MIDIMessage{Type: devices.NoteOn, ID: 1, Timestamp: 100, Velocity: 64})
+	store.ProcessMessage(devices.MIDIMessage{Type: devices.Aftertouch, ID: 2, Timestamp: 150, Velocity: 127})
+	store.ProcessMessage(devices.MIDIMessage{Type: devices.NoteOff, ID: 3, Timestamp: 200})
+	lines := strings.Split(strings.TrimSpace(stdout.String()), "\n")
+	want := `{"event":"midi_event_end","data":{"eventId":"Note-0-0--1","endTime":200,"endValue":0,"duration":100}}`
+	if len(lines) != 3 || lines[2] != want {
+		t.Fatalf("CLI grouped JSON changed: %s", stdout.String())
+	}
+	if stderr.Len() != 0 {
+		t.Fatalf("unexpected stderr: %s", stderr.String())
+	}
+}
+
+func TestCLIEventEmitterFailureStopsOutput(t *testing.T) {
+	for _, failure := range []string{"encoding", "writer", "short write"} {
+		t.Run(failure, func(t *testing.T) {
+			var stdout, stderr bytes.Buffer
+			var writer io.Writer = &stdout
+			if failure != "encoding" {
+				writer = &failingCLIWriter{short: failure == "short write"}
+			}
+			e := NewCLIEventEmitter(writer, &stderr)
+			if failure == "encoding" {
+				e.Emit("bad", make(chan int))
+			} else {
+				e.Emit("bad", "data")
+			}
+			e.Emit("must_not_write", "later")
+			if stdout.Len() != 0 {
+				t.Fatalf("output continued after failure: %s", &stdout)
+			}
+			var entry logEntry
+			if err := json.Unmarshal(bytes.TrimSpace(stderr.Bytes()), &entry); err != nil {
+				t.Fatalf("want one structured error: %v; %s", err, &stderr)
+			}
+			if entry.Level != "error" {
+				t.Fatalf("not error: %+v", entry)
+			}
+		})
+	}
+}
+
+type failingCLIWriter struct{ short bool }
+
+func (w *failingCLIWriter) Write(p []byte) (int, error) {
+	if w.short {
+		return len(p) - 1, nil
+	}
+	return 0, errors.New("writer \"unavailable\"\nfailed")
+}

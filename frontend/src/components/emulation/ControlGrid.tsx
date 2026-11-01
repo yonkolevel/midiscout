@@ -1,18 +1,21 @@
+import { ReleaseNote } from '../../hooks/useNoteReleases';
 import { ProfileControl } from '../../types/profiles';
 import NotePad from './NotePad';
 import CCSlider from './CCSlider';
 import PitchBendSlider from './PitchBendSlider';
 
 interface ControlGridProps {
+  releaseNote: ReleaseNote;
+  outputRoute: string;
   controls: ProfileControl[];
   disabled?: boolean;
   onSend?: (type: string, channel: number, number: number, value: number) => void;
 }
 
-const ControlGrid: React.FC<ControlGridProps> = ({ controls, disabled = false, onSend }) => {
+const ControlGrid: React.FC<ControlGridProps> = ({ releaseNote, outputRoute, controls, disabled = false, onSend }) => {
   if (controls.length === 0) {
     return (
-      <div className="flex items-center justify-center h-40 text-base-content/40 text-sm">
+      <div className="flex items-center justify-center h-40 text-muted text-sm">
         No controls in this profile
       </div>
     );
@@ -26,7 +29,7 @@ const ControlGrid: React.FC<ControlGridProps> = ({ controls, disabled = false, o
       {controls.map((control) => {
         switch (control.controlType) {
           case 'Note':
-            return <NotePad key={control.id} control={control} disabled={disabled} onSend={onSend} />;
+            return <NotePad releaseNote={releaseNote} outputRoute={outputRoute} key={control.id} control={control} disabled={disabled} onSend={onSend} />;
           case 'CC':
             return <CCSlider key={control.id} control={control} disabled={disabled} onSend={onSend} />;
           case 'PitchBend':

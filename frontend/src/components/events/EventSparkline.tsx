@@ -50,7 +50,7 @@ export const EventSparkline: React.FC<EventSparklineProps> = ({
     if (dataPoints.length === 1) {
       return (
         <svg width={width} height={height} className="overflow-visible">
-          <circle cx={width / 2} cy={height / 2} r={3} fill={color} opacity={0.6} />
+          <circle cx={width / 2} cy={height / 2} r={3} fill={color} />
         </svg>
       );
     }
@@ -61,7 +61,8 @@ export const EventSparkline: React.FC<EventSparklineProps> = ({
     <svg width={width} height={height} className="overflow-visible">
       <path
         d={pathData}
-        fill={showArea ? `${color}20` : 'none'}
+        fill={showArea ? color : 'none'}
+        fillOpacity={0.12}
         stroke={color}
         strokeWidth={1.5}
         strokeLinecap="round"

@@ -6,7 +6,6 @@ import (
 
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/menu"
-	"github.com/wailsapp/wails/v2/pkg/menu/keys"
 	"github.com/wailsapp/wails/v2/pkg/options"
 	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
 	"github.com/wailsapp/wails/v2/pkg/options/mac"
@@ -16,17 +15,22 @@ import (
 //go:embed all:frontend/dist
 var assets embed.FS
 
+// Build identity, stamped at build time via
+// -ldflags "-X main.version=... -X main.commit=...".
+// Unstamped builds keep the truthful "dev"/"unknown" defaults.
+var (
+	version = "dev"
+	commit  = "unknown"
+)
+
 func main() {
 	// Create an instance of the app structure
 	app := NewApp()
 
 	// create menu
-	AppMenu := menu.NewMenu()
-	FileMenu := AppMenu.AddSubmenu("File")
-	FileMenu.AddSeparator()
-	FileMenu.AddText("Quit", keys.CmdOrCtrl("q"), func(_ *menu.CallbackData) {
-		wailsRuntime.Quit(app.ctx)
-	})
+	AppMenu := desktopMenu(func(command string) {
+		wailsRuntime.EventsEmit(app.ctx, "desktop_command", command)
+	}, func() { wailsRuntime.Quit(app.ctx) })
 
 	if runtime.GOOS == "darwin" {
 		AppMenu.Append(menu.EditMenu()) // on macos platform, we should append EditMenu to enable Cmd+C,Cmd+V,Cmd+Z... shortcut

@@ -10,7 +10,7 @@ const EllipsisMessage: React.FunctionComponent<Props> = ({
     xmlns='http://www.w3.org/2000/svg'
     width={18.495}
     height={16.677}
-    className={className || 'text-white'}
+    className={className}
     {...props}
   >
     <path
