@@ -29,6 +29,13 @@ const (
 	PitchBend       = "PitchBend"
 )
 
+// maxSysExBytes bounds the driver reader's SysEx buffer. gomidi v2.0.30
+// indexes a fixed-size buffer without bounds checks, so any SysEx past the
+// configured size panics the whole process. 1 MiB far exceeds any real MIDI
+// SysEx (the wire carries ~3,125 bytes/sec), so the panic is unreachable for
+// valid traffic while keeping the per-message allocation transient and small.
+const maxSysExBytes = 1 << 20
+
 // System Messages
 const (
 	SysEx         = "SysEx"
@@ -184,7 +191,7 @@ func (s *Scout) listenToInput(in drivers.In, deviceID string, forward func([]byt
 				s.emitter.LogError("Failed to forward MIDI message: " + err.Error())
 			}
 		}
-	}, drivers.ListenConfig{SysEx: true})
+	}, drivers.ListenConfig{SysEx: true, SysExBufferSize: maxSysExBytes})
 	if err != nil {
 		active.Store(false)
 		if stop != nil {
