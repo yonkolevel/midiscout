@@ -1,6 +1,6 @@
 # Open-Source Readiness Audit
 
-**Issue:** [GitHub #4 — Audit MIDI Scout for open-source readiness](https://github.com/yonkolevel/midiscout/issues/4) (Linear YON-50)
+**Issue:** [GitHub #4 — Audit MIDI Scout for open-source readiness](https://github.com/yonkolevel/midiscout/issues/4)
 **Date:** 2026-11-01
 **Scope:** Assessment only — this document records findings and recommended actions. It does not pick a license, make the repository public, or publish artifacts.
 
