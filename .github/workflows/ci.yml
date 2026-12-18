@@ -90,7 +90,7 @@ jobs:
         shell: bash
 
       - name: Install Wails
-        run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.11.0
+        run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.13.0
         shell: bash
 
       - name: Build Wails app
