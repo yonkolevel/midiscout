@@ -97,6 +97,10 @@ func parseCaptureOptions(kind string, args []string, help io.Writer) (captureOpt
 }
 
 func runCaptureCommand(kind string, args []string, stdout, stderr io.Writer, newSession func(devices.EventEmitter) captureSession) int {
+	return runCaptureCommandWithOutputs(kind, args, stdout, stderr, newSession, listAvailableOutputs)
+}
+
+func runCaptureCommandWithOutputs(kind string, args []string, stdout, stderr io.Writer, newSession func(devices.EventEmitter) captureSession, listOutputs func(io.Writer) error) int {
 	// Go normally exits immediately on fd1/fd2 EPIPE. Subscribe for this
 	// invocation so writes return errors and owned cleanup runs; Stop restores
 	// the prior signal policy, unlike a process-wide signal.Ignore.
@@ -117,7 +121,7 @@ func runCaptureCommand(kind string, args []string, stdout, stderr io.Writer, new
 		return 1
 	}
 	if o.list {
-		if err := listAvailableOutputs(stdout); err != nil {
+		if err := listOutputs(stdout); err != nil {
 			logger.LogError(err.Error())
 			return 1
 		}

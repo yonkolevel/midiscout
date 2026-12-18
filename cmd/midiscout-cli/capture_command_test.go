@@ -9,6 +9,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+
+	"gitlab.com/gomidi/midi/v2/drivers"
 	"midiscout/devices"
 	"os"
 	"os/exec"
@@ -514,6 +516,17 @@ func TestCaptureCommandReleasesSignalRegistrationAcrossInvocations(t *testing.T)
 	}
 }
 
+func TestCaptureCommandSpyListErrors(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	code := runCaptureCommandWithOutputs("spy", []string{"--list"}, &stdout, &stderr, nil, func(w io.Writer) error {
+		return writeAvailableOutputs(w, func() ([]drivers.Out, error) { return nil, errors.New("fixture enumeration failed") })
+	})
+	var entry logEntry
+	if code != 1 || stdout.Len() != 0 || json.Unmarshal(bytes.TrimSpace(stderr.Bytes()), &entry) != nil || entry.Level != "error" || entry.Message != "failed to list output ports: fixture enumeration failed" {
+		t.Fatalf("code=%d stdout=%q stderr=%q", code, &stdout, &stderr)
+	}
+}
+
 func TestCaptureCommandBrokenPipeHelper(t *testing.T) {
 	scenario := os.Getenv("MIDISCOUT_TEST_BROKEN_PIPE")
 	if scenario == "" {
@@ -540,12 +553,14 @@ func TestCaptureCommandBrokenPipeHelper(t *testing.T) {
 		args = []string{"--help"}
 	}
 	session := &commandCaptureFixture{}
-	code := runCaptureCommand(kind, args, os.Stdout, os.Stderr, func(e devices.EventEmitter) captureSession {
+	code := runCaptureCommandWithOutputs(kind, args, os.Stdout, os.Stderr, func(e devices.EventEmitter) captureSession {
 		session.emitter = e
 		if scenario == "stderr" {
 			return &stderrFailureSession{session}
 		}
 		return session
+	}, func(w io.Writer) error {
+		return writeAvailableOutputs(w, func() ([]drivers.Out, error) { return nil, nil })
 	})
 	if !listsOutputs && scenario != "validation" && scenario != "help" && session.stops != 1 {
 		os.Exit(9)
@@ -611,6 +626,9 @@ func TestCaptureCommandRealBrokenPipes(t *testing.T) {
 					var entry logEntry
 					if err := json.Unmarshal(bytes.TrimSpace(stderr.Bytes()), &entry); err != nil || entry.Level != "error" {
 						t.Fatalf("stderr=%q error=%v", &stderr, err)
+					}
+					if kind == "spy" && !strings.Contains(entry.Message, "broken pipe") {
+						t.Fatalf("expected stdout broken pipe, got %q", entry.Message)
 					}
 				}
 				if stdout.Len() != 0 {
